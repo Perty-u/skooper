@@ -9,7 +9,7 @@ Use Chrome or Edge on a computer or an Android phone. Plug the keyboard in by US
 - Five tracks that share one clock, each with record, clear, mute, volume and its own voice or drum kit
 - 43 loop packs. They fill tracks 1 to 4 and leave track 5 for you
 - Chords from one key, and arpeggios that stay in time with the loop
-- Scale steps: white keys walk the chosen scale and black keys pick the chord type, as on Skoop's Chords page
+- Scale steps: white keys, numbered 1 to 7, walk the chosen scale and black keys pick the chord type, as on Skoop's Chords page
 - On a drum track, the keys show which drum they play
 
 ## Files

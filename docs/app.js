@@ -133,7 +133,8 @@ $('click').onclick = () => { clk = !clk; press($('click'), clk); post({ t: 'clic
 $('snap').onchange = e => { post({ t: 'snap', v: +e.target.value }); e.target.blur(); };
 
 /* ---------- chords and arpeggio ---------- */
-let lastType = 'key';
+let lastType = S.chord && S.chord !== 'off' ? S.chord : 'key';
+S.chord = 'off'; // chords always start off; the flower brings back the last type
 const setChord = v => { if (v !== 'off') lastType = v; S.chord = v; post({ t: 'set', v: { chord: v } }); fpress(FKEY[v] ?? 20); label(); draw(); keys(); save(); };
 seg('types', TYPES, v => setChord(v));
 $('flower').onclick = () => setChord(S.chord === 'off' ? lastType : 'off');
@@ -233,14 +234,15 @@ const keys = () => {
 const keyText = k => {
   if (steps() && BLACK.includes(k % 12)) return ['', TYPES.find(t => t[0] === stepType(base + k))[1].replace('Major', 'M').replace('Minor', 'm'), false];
   const x = plays(base + k), oc = S.chord === 'off' ? x.r / 12 - 1 : 0;
+  if (steps()) return [wi((base + k) % 12) + 1, NOTE[x.r % 12] + x.q, false]; // the step of the scale, then what it plays
   return [NOTE[x.r % 12] + (oc && Number.isInteger(oc) ? oc : ''), x.q, x.moved];
 };
-const fill = (e, k) => { const [a, b, m] = keyText(k); e.replaceChildren(el('span', '', a), el('small', '', b)); e.classList.toggle('mv', m); e.classList.toggle('ty', steps() && BLACK.includes(k % 12) && stepType(base + k) === S.chord); };
+const fill = (e, k) => { const [a, b, m] = keyText(k); e.replaceChildren(el('span', '', a), el('small', '', b)); e.classList.toggle('mv', m); e.classList.toggle('st', steps()); e.classList.toggle('ty', steps() && BLACK.includes(k % 12) && stepType(base + k) === S.chord); };
 const guide = () => {
   const dr = isDrum(sel), a = S.tr[sel].arp, kn = NOTE[S.key] + (S.minor ? ' minor' : ' major');
   $('gt').textContent = dr ? `What each key plays: ${vname(S.tr[sel].v)} drums` : 'What each key plays';
   let t = dr ? 'Each white key is a drum. A black key repeats the white key on its left, except the last one.'
-    : steps() ? `${S.key ? 'Transposed: the' : 'The'} C key plays ${NOTE[S.key]}, the first note of ${kn}. Each white key is the next step up the scale. Black keys pick the chord type, with more in the upper octave. Press the lit one again to turn chords off.`
+    : steps() ? `${S.key ? 'Transposed: the' : 'The'} C key plays ${NOTE[S.key]}, step 1 of ${kn}. The numbers are the steps of the scale. Black keys pick the chord type, with more in the upper octave. Press the lit one again to turn chords off.`
     : S.chord === 'off' ? 'Not transposed: C plays C.'
     : S.chord.startsWith('key') ? `Not transposed. Each key plays a chord that fits ${kn}. Striped keys are not in ${kn}, so they play the next chord down.`
     : 'Not transposed. Each key plays the same kind of chord, built on its own note.';
@@ -266,11 +268,19 @@ const light = () => {
 };
 const oct = d => { base = Math.min(84, Math.max(12, base + d)); keys(); };
 $('odn').onclick = () => oct(-12); $('oup').onclick = () => oct(12);
-const kb = $('kb'), under = e => document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#kb .k'), ptr = new Map();
+const ptr = new Map();
 const vel = (e, k) => { const r = k.getBoundingClientRect(); return Math.round(60 + 60 * Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))); };
-kb.onpointerdown = e => { const k = under(e); if (!k) return; e.preventDefault(); kb.setPointerCapture(e.pointerId); ptr.set(e.pointerId, k); noteOn('p' + e.pointerId, keyNote(+k.dataset.k), vel(e, k)); };
-kb.onpointermove = e => { if (!ptr.has(e.pointerId)) return; const k = under(e); if (k && steps() && BLACK.includes(k.dataset.k % 12)) return; if (k && k !== ptr.get(e.pointerId)) { ptr.set(e.pointerId, k); noteOn('p' + e.pointerId, keyNote(+k.dataset.k), vel(e, k)); } };
-kb.onpointerup = kb.onpointercancel = e => { ptr.delete(e.pointerId); noteOff('p' + e.pointerId); };
+for (const kb of [$('kb'), $('gk')]) { // both keyboards play: the one at the bottom and the guide under the flower
+  const under = e => { const k = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-k]'); return k && kb.contains(k) ? k.dataset.k : undefined; };
+  const press = (e, k) => { ptr.set(e.pointerId, k); noteOn('p' + e.pointerId, keyNote(+k), vel(e, kb.querySelector(`[data-k="${k}"]`))); };
+  kb.onpointerdown = e => { const k = under(e); if (!k) return; e.preventDefault(); kb.setPointerCapture(e.pointerId); press(e, k); };
+  kb.onpointermove = e => {
+    if (!ptr.has(e.pointerId)) return;
+    const k = under(e); if (!k || k === ptr.get(e.pointerId) || steps() && BLACK.includes(k % 12)) return;
+    press(e, k);
+  };
+  kb.onpointerup = kb.onpointercancel = e => { ptr.delete(e.pointerId); noteOff('p' + e.pointerId); };
+}
 const PC = 'awsedftgyhujkolp;\'';
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || !node || /INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'range') return;
