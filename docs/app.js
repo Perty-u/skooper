@@ -134,36 +134,38 @@ $('snap').onchange = e => { post({ t: 'snap', v: +e.target.value }); e.target.bl
 
 /* ---------- chords and arpeggio ---------- */
 let lastType = 'key';
-const setChord = v => { if (v !== 'off') lastType = v; S.chord = v; post({ t: 'set', v: { chord: v } }); fpress(FKEY[v] ?? 20); label(); draw(); save(); };
+const setChord = v => { if (v !== 'off') lastType = v; S.chord = v; post({ t: 'set', v: { chord: v } }); fpress(FKEY[v] ?? 20); label(); draw(); keys(); save(); };
 seg('types', TYPES, v => setChord(v));
 $('flower').onclick = () => setChord(S.chord === 'off' ? lastType : 'off');
 $('key').append(...NOTE.map((n, i) => new Option(n, i)));
-$('key').onchange = $('scale').onchange = e => { S.key = +$('key').value; S.minor = $('scale').value === '1'; post({ t: 'set', v: { key: S.key, minor: S.minor } }); e.target.blur(); save(); };
+$('key').onchange = $('scale').onchange = e => { S.key = +$('key').value; S.minor = $('scale').value === '1'; post({ t: 'set', v: { key: S.key, minor: S.minor } }); e.target.blur(); keys(); save(); };
 const label = (n, q) => {
   clearTimeout(label.t); label.t = 0;
   if (n === undefined) {
     $('cn').textContent = S.chord === 'off' ? 'Chords' : TYPES.find(t => t[0] === S.chord)[1];
     $('cs').textContent = S.chord === 'off' ? 'Tap the flower to turn them on' : 'On. One key plays a chord.';
-  } else { $('cn').textContent = NOTE[n % 12] + (q ? ' ' + q : ''); label.t = setTimeout(() => label(), 1500); }
+  } else { $('cn').textContent = NOTE[n % 12] + (q || ''); label.t = setTimeout(() => label(), 1500); }
 };
-const arp = v => { S.tr[sel].arp = { ...S.tr[sel].arp, ...v }; post({ t: 'arp', i: sel, v }); draw(); save(); };
+const arp = v => { S.tr[sel].arp = { ...S.tr[sel].arp, ...v }; post({ t: 'arp', i: sel, v }); draw(); keys(); save(); };
 seg('amode', MODES, mode => arp({ mode })); seg('arate', RATES, rate => arp({ rate })); seg('aoct', [[1, '1', '1 oct'], [2, '2', '2 oct'], [3, '3', '3 oct']], oct => arp({ oct }));
 $('ahold').onclick = () => arp({ hold: !S.tr[sel].arp.hold });
 
 /* the flower: another copy of the engine, only for its Chords page */
 let F, fq = [];
 const fpress = k => { if (F) { fq.push([k, 1], [k, 0]); fq = fq.slice(-8); } };
+// what a key plays with the current settings: root note, chord name, and whether an off-scale key moved to the scale
+const SUF = { off: '', M: '', m: 'm', M7: 'M7', m7: 'm7', M6: '6', m6: 'm6', M9: 'M9', m9: 'm9', s2: 'sus2', s4: 'sus4' };
+const plays = n => {
+  if (!S.chord.startsWith('key')) return { r: n, q: SUF[S.chord], moved: false };
+  const sc = S.minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11], deg = x => sc.indexOf((x - S.key + 120) % 12);
+  let r = n; while (deg(r) < 0) r--;
+  const i = deg(r), up = k => (sc[(i + k) % 7] - sc[i] + 12) % 12, min = up(2) === 3, dim = up(4) === 6;
+  return { r, moved: r !== n, min, q: S.chord === 'key' ? (dim ? 'dim' : min ? 'm' : '') : dim ? 'm7♭5' : min ? 'm7' : up(6) === 11 ? 'M7' : '7' };
+};
 const flowerNote = n => {
-  const sc = S.minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
-  let q = { M: '', m: 'minor', off: '' }[S.chord] ?? TYPES.find(t => t[0] === S.chord)[1], r = n;
-  if (S.chord.startsWith('key')) {
-    while (!sc.includes((r - S.key + 120) % 12)) r--;
-    const i = sc.indexOf((r - S.key + 120) % 12), up = k => (sc[(i + k) % 7] - sc[i] + 12) % 12;
-    const min = up(2) === 3; q = up(4) === 6 ? 'dim' : min ? 'minor' : '';
-    if (S.chord === 'key7') q = (up(4) === 6 ? 'half dim' : min ? 'm' : up(6) === 11 ? 'M' : '') + '7';
-    fpress(FKEY[min ? 'm' : 'M']);
-  }
-  fpress(FROOT[r % 12]); label(r, q);
+  const x = plays(n);
+  if (x.min !== undefined) fpress(FKEY[x.min ? 'm' : 'M']);
+  fpress(FROOT[x.r % 12]); label(x.r, x.q);
 };
 try {
   const m = await WebAssembly.compile(bytes), im = {};
@@ -198,23 +200,52 @@ const keys = () => {
   const dr = isDrum(sel), id = dr + ',' + base + ',' + sel;
   $('kt').textContent = dr ? `Drum keys for ${vname(S.tr[sel].v)}` : `Keys for ${vname(S.tr[sel].v)}`;
   $('odn').parentNode.style.visibility = dr ? 'hidden' : '';
-  $('kb').style.setProperty('--c', COL[sel]);
-  if (id === kt) return; kt = id;
+  $('kb').className = dr ? 'dr' : ''; for (const x of ['kb', 'gk']) $(x).style.setProperty('--c', COL[sel]);
+  guide();
+  if (id === kt) { if (!dr) for (const e of $('kb').querySelectorAll('.k')) fill(e, +e.dataset.k); return light(); }
+  kt = id;
   $('kb').replaceChildren(...[[0, 12, 7], [12, 25, 8]].map(([a, b, n]) => {
     const o = el('div', 'oc'); o.style.width = n / 15 * 100 + '%';
     for (let k = a; k < b; k++) {
       const bl = BLACK.includes(k % 12), x = wi(k) - wi(a), e = el('div', 'k ' + (bl ? 'bk' : 'w'));
       e.dataset.k = k; e.style.width = (bl ? 66 : 100) / n + '%'; e.style.left = (bl ? x - 0.33 : x) / n * 100 + '%';
-      e.textContent = dr ? (!bl || k === 22 ? LANES[lane(k)][1] : '') : k % 12 ? '' : 'C' + ((base + k) / 12 - 1);
+      if (dr) e.textContent = !bl || k === 22 ? LANES[lane(k)][1] : ''; else fill(e, k);
       o.append(e);
     }
     return o;
   }));
   light();
 };
+const keyText = k => {
+  const x = plays(base + k), oc = S.chord === 'off' ? (base + k) / 12 - 1 : 0;
+  return [NOTE[x.r % 12] + (oc && Number.isInteger(oc) ? oc : ''), x.q, x.moved];
+};
+const fill = (e, k) => { const [a, b, m] = keyText(k); e.replaceChildren(el('span', '', a), el('small', '', b)); e.classList.toggle('mv', m); };
+const guide = () => {
+  const dr = isDrum(sel), a = S.tr[sel].arp, kn = NOTE[S.key] + (S.minor ? ' minor' : ' major');
+  $('gt').textContent = dr ? `What each key plays: ${vname(S.tr[sel].v)} drums` : 'What each key plays';
+  let t = dr ? 'Each white key is a drum. A black key repeats the white key on its left, except the last one.'
+    : S.chord === 'off' ? 'Not transposed: C plays C.'
+    : S.chord.startsWith('key') ? `Not transposed. Each key plays a chord that fits ${kn}. Striped keys are not in ${kn}, so they play the next chord down.`
+    : 'Not transposed. Each key plays the same kind of chord, built on its own note.';
+  if (!dr && a.mode !== 'off') t += a.mode === 'chord' ? ' The arpeggio repeats the whole chord while you hold it.' : ' The arpeggio plays the notes you hold one by one.';
+  $('gp').textContent = t; $('gk').className = dr ? 'dl' : '';
+  if (dr) {
+    const it = k => { const e = el('div', 'd'); e.dataset.k = k; e.append(el('b', '', NOTE[k % 12]), LANES[lane(k)][1]); return e; }, wh = (a, b) => [...Array(b - a)].map((_, i) => a + i).filter(k => !BLACK.includes(k % 12));
+    $('gk').replaceChildren(el('h3', '', 'Lower octave'), ...wh(0, 12).map(it), el('h3', '', 'Upper octave'), ...wh(12, 25).map(it), it(22));
+    return;
+  }
+  $('gk').replaceChildren(...[...Array(12)].map((_, k) => {
+    const bl = BLACK.includes(k), e = el('div', 'k ' + (bl ? 'bk' : 'w'));
+    e.dataset.k = k; e.style.width = (bl ? 76 : 100) / 7 + '%'; e.style.left = (bl ? wi(k) - 0.38 : wi(k)) / 7 * 100 + '%';
+    fill(e, k); return e;
+  }));
+};
 const light = () => {
   const on = new Set(lit); for (const l of live.values()) if (l.i === sel) on.add(l.n);
   for (const e of $('kb').querySelectorAll('.k')) { const k = +e.dataset.k; e.classList.toggle('lt', on.has(keyNote(k)) && !(isDrum(sel) && BLACK.includes(k % 12) && k !== 22)); }
+  const pc = new Set([...live.values()].filter(l => l.i === sel).map(l => isDrum(sel) ? l.n : l.n % 12));
+  for (const e of $('gk').querySelectorAll('[data-k]')) { const k = +e.dataset.k; e.classList.toggle('lt', isDrum(sel) ? on.has(LANES[lane(k)][0]) : pc.has(k)); }
 };
 const oct = d => { base = Math.min(84, Math.max(12, base + d)); keys(); };
 $('odn').onclick = () => oct(-12); $('oup').onclick = () => oct(12);

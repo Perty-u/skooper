@@ -21,16 +21,17 @@
   <section class="screen" aria-label="Tracks"><div class="ruler" id="ruler"></div><div id="tracks"></div></section>
   <section class="voices card" aria-labelledby="vh"><h2 id="vh">Voices</h2><select id="cat" aria-label="Kind of voice"></select><div id="voices" class="scroll"></div></section>
 </div>
-<section class="keys card"><div class="kh"><h2 id="kt">Keys</h2><div class="grp"><span class="lb">Octave</span><button id="odn" class="sq" aria-label="Octave down">−</button><button id="oup" class="sq" aria-label="Octave up">+</button></div></div><div id="kb"></div></section>
 <div class="two">
   <section class="chords" id="chords"><button id="flower" aria-pressed="false" aria-label="Chords on or off"><canvas id="fc" width="240" height="136"></canvas><span class="cn"><b id="cn">Chords</b><small id="cs">Tap the flower to turn them on</small></span></button>
     <div class="cb"><div class="chips" id="types"></div>
-    <div class="grp"><label class="lb" for="key">Key</label><select id="key"></select><select id="scale" aria-label="Scale"><option value="0">major</option><option value="1">minor</option></select></div></div></section>
+    <div class="grp"><label class="lb" for="key">Key</label><select id="key"></select><select id="scale" aria-label="Scale"><option value="0">major</option><option value="1">minor</option></select></div></div>
+    <div class="gd"><h2 id="gt">What each key plays</h2><p id="gp"></p><div id="gk"></div></div></section>
   <section class="arp card" id="arp"><h2><span class="lg">Arpeggio</span><span class="sm">Arp</span> <small id="at"></small></h2>
     <div class="chips" id="amode"></div>
     <div class="ar"><div><span class="lb">Speed</span><div class="seg" id="arate"></div></div><div><span class="lb">Octaves</span><div class="seg" id="aoct"></div></div><button id="ahold" class="b tg" aria-pressed="false">Hold</button></div>
     <p class="note" id="anote"></p></section>
 </div>
+<section class="keys card"><div class="kh"><h2 id="kt">Keys</h2><div class="grp"><span class="lb">Octave</span><button id="odn" class="sq" aria-label="Octave down">−</button><button id="oup" class="sq" aria-label="Octave up">+</button></div></div><div id="kb"></div></section>
 <footer>Free software under <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a>. Sounds, loops and flower come from Skoop, built on <a href="https://github.com/isod89/sloop-fm1">SLOOP</a>, <a href="https://github.com/illuminus5/skiff">Skiff</a> and <a href="https://github.com/FicusFicusov/CoralFlower">CoralFlower</a>. <a href="LICENSE.txt">License text</a>. Your song is kept in this browser.</footer>
 </div>
 <div id="start"><div><h1>Skooper</h1><p>Plug in a keyboard, press Start and allow MIDI. You can also play with touch, a mouse or the computer’s keys.</p><button id="go" disabled>Loading…</button><p id="err" role="alert"></p></div></div>
