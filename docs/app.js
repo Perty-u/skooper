@@ -28,7 +28,9 @@ try {
 const track = (v, x) => ({ v, P: null, ev: [], vol: 80, mute: false, arp: { mode: 'off', rate: 2, oct: 1, hold: false }, ...x });
 const fromLoop = l => ({ bpm: l.bpm, bars: 4, spb: l.spb, sw: l.sw, tr: [...l.tr.map(t => ({ ...t, mute: false })), null] });
 const FIRST = D.loops.findIndex(l => l.n === 'Indie electro'); // the loop a new visitor starts with
-const fresh = () => { const l = fromLoop(D.loops[FIRST]); return { key: 0, minor: false, chord: 'off', ...l, tr: [...l.tr.map(t => t && track(t.v, t)).slice(0, 4), track(D.sounds.findIndex(s => s[1] === 'KALIMBA'))] }; };
+// track 5, the one you play, starts empty with the same VOX LEAD as the loop's melody
+const lead = l => { const v = D.sounds.findIndex(s => s[1] === 'VOX LEAD'); return track(v, { P: l.tr.find(t => t && t.v === v)?.P.slice() ?? null }); };
+const fresh = () => { const l = fromLoop(D.loops[FIRST]); return { key: 0, minor: false, chord: 'off', ...l, tr: [...l.tr.map(t => t && track(t.v, t)).slice(0, 4), lead(l)] }; };
 try { S = JSON.parse(localStorage.getItem(SAVE)); if (!S || S.tr.length !== 5) throw 0; loopOn = S.loop ?? -1; } catch { S = fresh(); loopOn = FIRST; }
 const save = () => { clearTimeout(save.t); save.t = setTimeout(() => { try { localStorage.setItem(SAVE, JSON.stringify({ ...S, loop: loopOn })); } catch {} }, 400); };
 
