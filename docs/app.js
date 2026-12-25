@@ -132,10 +132,18 @@ let taps = [];
 $('tap').onpointerdown = () => { const n = performance.now(); if (n - taps[taps.length - 1] > 2000) taps = []; taps.push(n); taps = taps.slice(-5); if (taps.length > 1) bpm(60000 * (taps.length - 1) / (n - taps[0])); };
 $('play').onclick = () => post({ t: 'play' });
 $('undo').onclick = () => post({ t: 'undo' });
-{ const r = $('loops').querySelector(`[data-i="${loopOn}"]`); if (r) $('loops').scrollTop += r.getBoundingClientRect().top - $('loops').getBoundingClientRect().top - 34; } // show the loaded loop in the list
+const showLoop = () => { const r = $('loops').querySelector(`[data-i="${loopOn}"]`); if (r) $('loops').scrollTop += r.getBoundingClientRect().top - $('loops').getBoundingClientRect().top - 34; }; // show the loaded loop in the list
+showLoop();
 $('call').onclick = () => { loopOn = -1; post({ t: 'clearall' }); toast('All 5 tracks cleared. Undo brings them back.'); };
 let clk = false;
 $('click').onclick = () => { clk = !clk; press($('click'), clk); post({ t: 'click', v: clk }); };
+$('reset').onclick = () => { // back to what a new visitor gets; Undo brings the old song back
+  panic(); S = { ...fresh(), steps: false }; loopOn = FIRST; lastType = 'key'; base = mbase = 48; taps = [];
+  if (clk) $('click').click();
+  $('snap').value = '1'; post({ t: 'snap', v: 1 });
+  post({ t: 'load', song: S, mark: true, stop: true }); select(4); label(); showLoop(); save();
+  toast('Back to the default song. Undo brings yours back.');
+};
 $('snap').onchange = e => { post({ t: 'snap', v: +e.target.value }); e.target.blur(); };
 
 /* ---------- chords and arpeggio ---------- */
@@ -155,7 +163,7 @@ const label = (n, q) => {
 };
 const arp = v => { S.tr[sel].arp = { ...S.tr[sel].arp, ...v }; post({ t: 'arp', i: sel, v }); draw(); keys(); save(); };
 seg('amode', MODES, mode => arp({ mode })); seg('arate', RATES, rate => arp({ rate })); seg('aoct', [[1, '1', '1 oct'], [2, '2', '2 oct'], [3, '3', '3 oct']], oct => arp({ oct }));
-seg('kmode', [[0, 'Normal keys'], [1, 'Scale steps']], v => { panic(); S.steps = !!v; draw(); keys(); save(); });
+seg('kmode', [[0, 'Normal keys'], [1, 'Scale steps']], v => { panic(); S.steps = !!v; post({ t: 'set', v: { steps: S.steps } }); draw(); keys(); save(); });
 $('ahold').onclick = () => arp({ hold: !S.tr[sel].arp.hold });
 
 /* the flower: another copy of the engine, only for its Chords page */

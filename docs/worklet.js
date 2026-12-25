@@ -53,7 +53,7 @@ class Core {
   mark() { this.undo.push(this.song()); if (this.undo.length > 20) this.undo.shift(); }
   apply(o) {
     const spb = this.s.spb;
-    for (const k of ['bpm', 'bars', 'spb', 'sw', 'key', 'minor', 'chord']) if (o[k] !== undefined) this.s[k] = o[k];
+    for (const k of ['bpm', 'bars', 'spb', 'sw', 'key', 'minor', 'chord', 'steps']) if (o[k] !== undefined) this.s[k] = o[k];
     if (spb !== this.s.spb && this.play) this.pos = Math.max(0, mod(Math.floor(this.pos / spb), this.s.bars) * this.s.spb);
     o.tr.forEach((q, i) => {
       if (!q) return;
@@ -269,7 +269,7 @@ class Core {
       case 'clear': this.mark(); for (const o of t.offs) this.end(t, o.n); t.offs = []; t.ev = []; this.send(); break;
       case 'clearall': this.mark(); for (const x of this.t) { for (const o of x.offs) this.end(x, o.n); x.offs = []; x.ev = []; } this.send(); break;
       case 'undo': if (this.undo.length) { this.rec = -1; this.apply(this.undo.pop()); this.send(); } break;
-      case 'load': if (m.mark) this.mark(); this.rec = -1; this.apply(m.song); if (m.play && !this.play) this.go(false); this.send(); break;
+      case 'load': if (m.mark) this.mark(); this.rec = -1; if (m.stop && this.play) this.stop(); this.apply(m.song); if (m.play && !this.play) this.go(false); this.send(); break;
       case 'voice': this.quiet(t); t.v = m.v; t.P = null; t.e.voice(m.v, null); this.send(); break;
       case 'vol': t.vol = m.v; break;
       case 'mute': t.mute = m.v; break;
