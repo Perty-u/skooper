@@ -28,6 +28,8 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, e);
     await p.click('#tracks .tr:nth-child(4) .m'); await p.click('#tracks .tr:nth-child(5) .ct button:nth-child(3)'); await p.click('#tup'); await p.click('#bars [data-v="8"]'); await p.waitForTimeout(300);
     s = await S(); ok(name + ' mute, clear, tempo, 8 bars', s.tr[3].mute && !s.tr[4].ev.length && s.bpm === 123 && s.bars === 8, `${s.bpm} ${s.bars}`);
     await p.click('#undo'); await p.waitForTimeout(200); ok(name + ' undo', (await S()).tr[4].ev.length === 1);
+    const evs = async () => (await S()).tr.map(t => t.ev.length).join(); const was = await evs();
+    await p.click('#call'); await p.waitForTimeout(200); ok(name + ' clear all', await evs() === '0,0,0,0,0' && await p.isDisabled('#call'), await evs()); await p.click('#undo'); await p.waitForTimeout(200); ok(name + ' undo clear all', await evs() === was, was);
     await p.selectOption('#tracks .tr:nth-child(2) .vs', '1005'); await p.waitForTimeout(200); ok(name + ' drum kit on another track', (await S()).tr[1].v === 1005);
     await p.waitForTimeout(500); await p.reload(); await p.waitForSelector('#go:enabled'); ok(name + ' song survives reload', await p.evaluate(() => JSON.parse(localStorage['skooper-song']).tr[1].v === 1005));
     ok(name + ' no sideways scroll', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

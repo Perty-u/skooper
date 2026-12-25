@@ -11,7 +11,7 @@ const srv = http.createServer((q, r) => { const f = path.join('docs', q.url === 
       const bot = Math.max(...['.bar', '.screen', '.loops', '.arp'].map(s => document.querySelector(s).getBoundingClientRect().bottom));
       const cut = [...document.querySelectorAll('.bar button,.bar select,.bt button,.arp button,.num')].filter(e => e.offsetParent && (e.scrollWidth > e.clientWidth + 1)).map(e => e.id || e.textContent);
       const small = Math.min(...[...document.querySelectorAll('.bt button,.arp button')].map(e => e.getBoundingClientRect().height));
-      const bar = document.querySelector('.bar'); return { bot, view: innerHeight, cut, small, barOver: bar.scrollHeight - bar.clientHeight, loops: [...document.querySelectorAll('#loops .row')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent), side: document.documentElement.scrollWidth - innerWidth };
+      const bar = document.querySelector('.bar'); return { flower: Math.round(innerHeight - document.querySelector('.chords').getBoundingClientRect().top), bot, view: innerHeight, cut, small, barOver: bar.scrollHeight - bar.clientHeight, loops: [...document.querySelectorAll('#loops .row')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent), side: document.documentElement.scrollWidth - innerWidth };
     });
     console.log(w, h, JSON.stringify(r)); await p.screenshot({ path: `/tmp/s${w}.png` });
   }));

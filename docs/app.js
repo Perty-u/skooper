@@ -27,8 +27,9 @@ try {
 /* ---------- song ---------- */
 const track = (v, x) => ({ v, P: null, ev: [], vol: 80, mute: false, arp: { mode: 'off', rate: 2, oct: 1, hold: false }, ...x });
 const fromLoop = l => ({ bpm: l.bpm, bars: 4, spb: l.spb, sw: l.sw, tr: [...l.tr.map(t => ({ ...t, mute: false })), null] });
-const fresh = () => { const l = fromLoop(D.loops[5]); return { key: 0, minor: false, chord: 'off', ...l, tr: [...l.tr.map(t => t && track(t.v, t)).slice(0, 4), track(D.sounds.findIndex(s => s[1] === 'KALIMBA'))] }; };
-try { S = JSON.parse(localStorage.getItem(SAVE)); if (!S || S.tr.length !== 5) throw 0; loopOn = S.loop ?? -1; } catch { S = fresh(); loopOn = 5; }
+const FIRST = D.loops.findIndex(l => l.n === 'Indie electro'); // the loop a new visitor starts with
+const fresh = () => { const l = fromLoop(D.loops[FIRST]); return { key: 0, minor: false, chord: 'off', ...l, tr: [...l.tr.map(t => t && track(t.v, t)).slice(0, 4), track(D.sounds.findIndex(s => s[1] === 'KALIMBA'))] }; };
+try { S = JSON.parse(localStorage.getItem(SAVE)); if (!S || S.tr.length !== 5) throw 0; loopOn = S.loop ?? -1; } catch { S = fresh(); loopOn = FIRST; }
 const save = () => { clearTimeout(save.t); save.t = setTimeout(() => { try { localStorage.setItem(SAVE, JSON.stringify({ ...S, loop: loopOn })); } catch {} }, 400); };
 
 /* ---------- lists ---------- */
@@ -100,6 +101,7 @@ const draw = () => {
   });
   if (document.activeElement !== $('bpm')) $('bpm').value = S.bpm;
   for (const b of $('bars').children) press(b, +b.dataset.v === S.bars);
+  $('call').disabled = !S.tr.some(t => t.ev.length);
   for (const b of $('loops').querySelectorAll('.row')) b.setAttribute('aria-current', +b.dataset.i === loopOn);
   $('key').value = S.key; $('scale').value = +S.minor;
   for (const b of $('types').children) press(b, b.dataset.v === S.chord);
@@ -128,6 +130,8 @@ let taps = [];
 $('tap').onpointerdown = () => { const n = performance.now(); if (n - taps[taps.length - 1] > 2000) taps = []; taps.push(n); taps = taps.slice(-5); if (taps.length > 1) bpm(60000 * (taps.length - 1) / (n - taps[0])); };
 $('play').onclick = () => post({ t: 'play' });
 $('undo').onclick = () => post({ t: 'undo' });
+{ const r = $('loops').querySelector(`[data-i="${loopOn}"]`); if (r) $('loops').scrollTop += r.getBoundingClientRect().top - $('loops').getBoundingClientRect().top - 34; } // show the loaded loop in the list
+$('call').onclick = () => { loopOn = -1; post({ t: 'clearall' }); toast('All 5 tracks cleared. Undo brings them back.'); };
 let clk = false;
 $('click').onclick = () => { clk = !clk; press($('click'), clk); post({ t: 'click', v: clk }); };
 $('snap').onchange = e => { post({ t: 'snap', v: +e.target.value }); e.target.blur(); };

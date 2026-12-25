@@ -267,6 +267,7 @@ class Core {
         if (!this.play) this.go(true);
         this.send(); break;
       case 'clear': this.mark(); for (const o of t.offs) this.end(t, o.n); t.offs = []; t.ev = []; this.send(); break;
+      case 'clearall': this.mark(); for (const x of this.t) { for (const o of x.offs) this.end(x, o.n); x.offs = []; x.ev = []; } this.send(); break;
       case 'undo': if (this.undo.length) { this.rec = -1; this.apply(this.undo.pop()); this.send(); } break;
       case 'load': if (m.mark) this.mark(); this.rec = -1; this.apply(m.song); if (m.play && !this.play) this.go(false); this.send(); break;
       case 'voice': this.quiet(t); t.v = m.v; t.P = null; t.e.voice(m.v, null); this.send(); break;
