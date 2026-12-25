@@ -148,6 +148,7 @@ const label = (n, q) => {
 };
 const arp = v => { S.tr[sel].arp = { ...S.tr[sel].arp, ...v }; post({ t: 'arp', i: sel, v }); draw(); keys(); save(); };
 seg('amode', MODES, mode => arp({ mode })); seg('arate', RATES, rate => arp({ rate })); seg('aoct', [[1, '1', '1 oct'], [2, '2', '2 oct'], [3, '3', '3 oct']], oct => arp({ oct }));
+seg('kmode', [[0, 'Normal keys'], [1, 'Scale steps']], v => { panic(); S.steps = !!v; draw(); keys(); save(); });
 $('ahold').onclick = () => arp({ hold: !S.tr[sel].arp.hold });
 
 /* the flower: another copy of the engine, only for its Chords page */
@@ -155,15 +156,26 @@ let F, fq = [];
 const fpress = k => { if (F) { fq.push([k, 1], [k, 0]); fq = fq.slice(-8); } };
 // what a key plays with the current settings: root note, chord name, and whether an off-scale key moved to the scale
 const SUF = { off: '', M: '', m: 'm', M7: 'M7', m7: 'm7', M6: '6', m6: 'm6', M9: 'M9', m9: 'm9', s2: 'sus2', s4: 'sus4' };
+/* Scale steps, as on Skoop's Chords page: C is the root of the chosen key, each white key is the next step of the
+ * scale, and the black keys pick the chord type (the same keys as on the FM-1; pressing the lit one turns chords off) */
+const STYPE = { 1: 'M', 3: 'm', 6: 'M6', 8: 'M7', 10: 'M9', 13: 's2', 15: 's4', 18: 'm6', 20: 'm7', 22: 'm9' };
+const steps = () => !!S.steps && !isDrum(sel);
+const stepType = n => STYPE[(n + 240) % 24];
+const mapped = n => {
+  if (!steps() || BLACK.includes(n % 12)) return n;
+  const d = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6][n % 12], sc = S.minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+  return Math.min(127, 60 + S.key + sc[d] + 12 * (Math.floor(n / 12) - 5));
+};
 const plays = n => {
+  n = mapped(n);
   if (!S.chord.startsWith('key')) return { r: n, q: SUF[S.chord], moved: false };
   const sc = S.minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11], deg = x => sc.indexOf((x - S.key + 120) % 12);
   let r = n; while (deg(r) < 0) r--;
   const i = deg(r), up = k => (sc[(i + k) % 7] - sc[i] + 12) % 12, min = up(2) === 3, dim = up(4) === 6;
   return { r, moved: r !== n, min, q: S.chord === 'key' ? (dim ? 'dim' : min ? 'm' : '') : dim ? 'm7♭5' : min ? 'm7' : up(6) === 11 ? 'M7' : '7' };
 };
-const flowerNote = n => {
-  const x = plays(n);
+const flowerNote = k => {
+  const x = plays(k);
   if (x.min !== undefined) fpress(FKEY[x.min ? 'm' : 'M']);
   fpress(FROOT[x.r % 12]); label(x.r, x.q);
 };
@@ -184,11 +196,13 @@ const flower = t => {
 
 /* ---------- playing ---------- */
 const live = new Map(), lit = new Set();
-const noteOn = (id, n, v, i = sel) => {
+const noteOn = (id, k, v, i = sel) => { // k: the key pressed (on a drum track, the drum's note)
   if (!node) return;
+  if (i === sel && steps() && BLACK.includes(k % 12)) { const c = stepType(k); setChord(S.chord === c ? 'off' : c); return; }
+  const n = i === sel ? mapped(k) : k;
   if (live.has(id)) noteOff(id);
-  live.set(id, { i, n }); post({ t: 'on', i, id, n, v });
-  if (!isDrum(i)) flowerNote(n);
+  live.set(id, { i, n, k }); post({ t: 'on', i, id, n, v });
+  if (!isDrum(i)) flowerNote(k);
   light();
 };
 const noteOff = id => { const l = live.get(id); if (l) { live.delete(id); post({ t: 'off', i: l.i, id }); light(); } };
@@ -217,18 +231,21 @@ const keys = () => {
   light();
 };
 const keyText = k => {
-  const x = plays(base + k), oc = S.chord === 'off' ? (base + k) / 12 - 1 : 0;
+  if (steps() && BLACK.includes(k % 12)) return ['', TYPES.find(t => t[0] === stepType(base + k))[1].replace('Major', 'M').replace('Minor', 'm'), false];
+  const x = plays(base + k), oc = S.chord === 'off' ? x.r / 12 - 1 : 0;
   return [NOTE[x.r % 12] + (oc && Number.isInteger(oc) ? oc : ''), x.q, x.moved];
 };
-const fill = (e, k) => { const [a, b, m] = keyText(k); e.replaceChildren(el('span', '', a), el('small', '', b)); e.classList.toggle('mv', m); };
+const fill = (e, k) => { const [a, b, m] = keyText(k); e.replaceChildren(el('span', '', a), el('small', '', b)); e.classList.toggle('mv', m); e.classList.toggle('ty', steps() && BLACK.includes(k % 12) && stepType(base + k) === S.chord); };
 const guide = () => {
   const dr = isDrum(sel), a = S.tr[sel].arp, kn = NOTE[S.key] + (S.minor ? ' minor' : ' major');
   $('gt').textContent = dr ? `What each key plays: ${vname(S.tr[sel].v)} drums` : 'What each key plays';
   let t = dr ? 'Each white key is a drum. A black key repeats the white key on its left, except the last one.'
+    : steps() ? `${S.key ? 'Transposed: the' : 'The'} C key plays ${NOTE[S.key]}, the first note of ${kn}. Each white key is the next step up the scale. Black keys pick the chord type, with more in the upper octave. Press the lit one again to turn chords off.`
     : S.chord === 'off' ? 'Not transposed: C plays C.'
     : S.chord.startsWith('key') ? `Not transposed. Each key plays a chord that fits ${kn}. Striped keys are not in ${kn}, so they play the next chord down.`
     : 'Not transposed. Each key plays the same kind of chord, built on its own note.';
   if (!dr && a.mode !== 'off') t += a.mode === 'chord' ? ' The arpeggio repeats the whole chord while you hold it.' : ' The arpeggio plays the notes you hold one by one.';
+  $('kmode').hidden = dr; for (const b of $('kmode').children) press(b, +b.dataset.v === +!!S.steps);
   $('gp').textContent = t; $('gk').className = dr ? 'dl' : '';
   if (dr) {
     const it = k => { const e = el('div', 'd'); e.dataset.k = k; e.append(el('b', '', NOTE[k % 12]), LANES[lane(k)][1]); return e; }, wh = (a, b) => [...Array(b - a)].map((_, i) => a + i).filter(k => !BLACK.includes(k % 12));
@@ -243,8 +260,8 @@ const guide = () => {
 };
 const light = () => {
   const on = new Set(lit); for (const l of live.values()) if (l.i === sel) on.add(l.n);
-  for (const e of $('kb').querySelectorAll('.k')) { const k = +e.dataset.k; e.classList.toggle('lt', on.has(keyNote(k)) && !(isDrum(sel) && BLACK.includes(k % 12) && k !== 22)); }
-  const pc = new Set([...live.values()].filter(l => l.i === sel).map(l => isDrum(sel) ? l.n : l.n % 12));
+  for (const e of $('kb').querySelectorAll('.k')) { const k = +e.dataset.k; e.classList.toggle('lt', on.has(mapped(keyNote(k))) && !(steps() && BLACK.includes(k % 12)) && !(isDrum(sel) && BLACK.includes(k % 12) && k !== 22)); }
+  const pc = new Set([...live.values()].filter(l => l.i === sel).map(l => isDrum(sel) ? l.n : l.k % 12));
   for (const e of $('gk').querySelectorAll('[data-k]')) { const k = +e.dataset.k; e.classList.toggle('lt', isDrum(sel) ? on.has(LANES[lane(k)][0]) : pc.has(k)); }
 };
 const oct = d => { base = Math.min(84, Math.max(12, base + d)); keys(); };
@@ -252,7 +269,7 @@ $('odn').onclick = () => oct(-12); $('oup').onclick = () => oct(12);
 const kb = $('kb'), under = e => document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#kb .k'), ptr = new Map();
 const vel = (e, k) => { const r = k.getBoundingClientRect(); return Math.round(60 + 60 * Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))); };
 kb.onpointerdown = e => { const k = under(e); if (!k) return; e.preventDefault(); kb.setPointerCapture(e.pointerId); ptr.set(e.pointerId, k); noteOn('p' + e.pointerId, keyNote(+k.dataset.k), vel(e, k)); };
-kb.onpointermove = e => { if (!ptr.has(e.pointerId)) return; const k = under(e); if (k && k !== ptr.get(e.pointerId)) { ptr.set(e.pointerId, k); noteOn('p' + e.pointerId, keyNote(+k.dataset.k), vel(e, k)); } };
+kb.onpointermove = e => { if (!ptr.has(e.pointerId)) return; const k = under(e); if (k && steps() && BLACK.includes(k.dataset.k % 12)) return; if (k && k !== ptr.get(e.pointerId)) { ptr.set(e.pointerId, k); noteOn('p' + e.pointerId, keyNote(+k.dataset.k), vel(e, k)); } };
 kb.onpointerup = kb.onpointercancel = e => { ptr.delete(e.pointerId); noteOff('p' + e.pointerId); };
 const PC = 'awsedftgyhujkolp;\'';
 addEventListener('keydown', e => {
