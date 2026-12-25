@@ -1,0 +1,301 @@
+/* Skooper: the looper and the sound. GPL-3.0.
+ * Five copies of the Skoop engine (one per track) and one clock that drives them all.
+ * Positions are in 16th-note steps. `pos` counts from PLAY and is negative during the count-in. */
+const SYN = 303056, DRUM = 309488, BPM = 302928, SEL = 303033, NP = 71, KIT = 63, BEND = 1824;
+const MAJOR = [0, 2, 4, 5, 7, 9, 11], MINOR = [0, 2, 3, 5, 7, 8, 10];
+const CHORDS = { M: [0, 4, 7], m: [0, 3, 7], M6: [0, 4, 7, 9], M7: [0, 4, 7, 11], M9: [0, 4, 7, 11, 14], m6: [0, 3, 7, 9], m7: [0, 3, 7, 10], m9: [0, 3, 7, 10, 14], s2: [0, 2, 7], s4: [0, 5, 7] };
+const mod = (a, n) => ((a % n) + n) % n;
+
+class Engine {
+  constructor(module) {
+    const im = {};
+    for (const i of WebAssembly.Module.imports(module)) (im[i.module] = im[i.module] || {})[i.name] = () => 0;
+    this.x = new WebAssembly.Instance(module, im).exports;
+    this.x.init();
+    this.dv = new DataView(this.x.memory.buffer);
+    this.dv.setUint8(SEL, 0);
+    this.drum = false; this.quiet = 9999; this.settle = 0;
+  }
+  voice(id, P) {
+    this.off();
+    this.drum = id >= 1000;
+    if (this.drum) this.dv.setInt16(DRUM + KIT * 2, id - 1000, true);
+    else { this.dv.setUint8(SEL, 0); this.x.sound(id); }
+    if (P) for (let i = 0; i < NP; i++) this.dv.setInt16((this.drum ? DRUM : SYN) + i * 2, P[i], true);
+    this.quiet = 0; this.settle = 80;
+  }
+  /* the engine finishes some voice changes (FM patches) in its screen loop: run that a few times after a change */
+  run() { if (this.settle && this.settle-- % 20 === 1) this.x.frame(); return this.x.audio(32); }
+  bpm(b) { this.dv.setInt16(BPM, b, true); }
+  bend(v) { this.dv.setInt16(SYN + BEND, v, true); }
+  on(n, v) { this.quiet = 0; this.x.trk_note_on(this.drum ? DRUM : SYN, n, v); }
+  noff(n) { if (!this.drum) this.x.trk_note_off(SYN, n); }
+  off() { for (let n = 0; n < 128; n++) this.x.trk_note_off(SYN, n); }
+}
+
+class Core {
+  constructor(bytes, post) {
+    this.post = post;
+    const m = new WebAssembly.Module(bytes);
+    this.t = [];
+    for (let i = 0; i < 5; i++) this.t.push({ e: new Engine(m), v: 0, P: null, ev: [], vol: 80, mute: false, arp: { mode: 'off', rate: 2, oct: 1, hold: false }, g: 0, pk: 0, cnt: new Map(), offs: [], keys: new Map(), held: [], down: 0, ai: 0, rec: null });
+    this.s = { bpm: 120, bars: 4, spb: 16, sw: 0, key: 0, minor: false, chord: 'off' };
+    this.play = false; this.pos = 0; this.free = 0; this.rec = -1; this.sel = 0; this.snap = 1; this.click = false;
+    this.lat = 0; this.sus = false; this.susKeys = []; this.undo = []; this.clk = null; this.n = 0; this.seed = 1;
+  }
+  get len() { return this.s.bars * this.s.spb; }
+
+  /* ---- song state ---- */
+  song() {
+    return { ...this.s, tr: this.t.map(t => ({ v: t.v, P: t.P, ev: t.ev.map(e => [e.p, e.n, e.v, e.d]), vol: t.vol, mute: t.mute, arp: { ...t.arp } })) };
+  }
+  send() { this.post({ t: 'song', song: this.song(), undo: this.undo.length }); }
+  mark() { this.undo.push(this.song()); if (this.undo.length > 20) this.undo.shift(); }
+  apply(o) {
+    const spb = this.s.spb;
+    for (const k of ['bpm', 'bars', 'spb', 'sw', 'key', 'minor', 'chord']) if (o[k] !== undefined) this.s[k] = o[k];
+    if (spb !== this.s.spb && this.play) this.pos = Math.max(0, mod(Math.floor(this.pos / spb), this.s.bars) * this.s.spb);
+    o.tr.forEach((q, i) => {
+      if (!q) return;
+      const t = this.t[i];
+      this.quiet(t);
+      if (q.v !== t.v || q.P || t.P) { t.v = q.v; t.P = q.P || null; t.e.voice(t.v, t.P); }
+      t.ev = q.ev.map(e => ({ p: e[0], n: e[1], v: e[2], d: e[3] }));
+      this.sort(t);
+      if (q.vol !== undefined) t.vol = q.vol;
+      if (q.mute !== undefined) t.mute = q.mute;
+      if (q.arp) t.arp = { ...t.arp, ...q.arp };
+    });
+    this.tempo(this.s.bpm);
+  }
+  tempo(b) { this.s.bpm = Math.min(220, Math.max(40, Math.round(b))); this.t.forEach(t => t.e.bpm(this.s.bpm)); }
+  sort(t) { t.ev.sort((a, b) => a.p - b.p); }
+  setBars(b) {
+    const old = this.len;
+    this.s.bars = b;
+    const L = this.len;
+    if (L > old) for (const t of this.t) {
+      if (t.ev.some(e => e.p >= old)) continue;
+      const src = t.ev.slice();
+      for (let o = old; o < L; o += old) for (const e of src) if (e.p + o < L) t.ev.push({ p: e.p + o, n: e.n, v: e.v, d: e.d });
+      this.sort(t);
+    }
+  }
+
+  /* ---- sounding notes ---- */
+  start(t, n, v) { t.cnt.set(n, (t.cnt.get(n) || 0) + 1); t.e.on(n, v); }
+  end(t, n) {
+    const c = (t.cnt.get(n) || 0) - 1;
+    if (c > 0) return t.cnt.set(n, c);
+    t.cnt.delete(n); t.e.noff(n);
+  }
+  quiet(t) {
+    t.offs = []; t.cnt.clear(); t.keys.clear(); t.held = []; t.down = 0; t.rec = null;
+    t.ev.forEach(e => { if (e.open) { e.open = false; } });
+    t.e.off();
+  }
+  stop() {
+    this.play = false; this.rec = -1;
+    for (const t of this.t) { t.ev.forEach(e => { if (e.open) this.close(t, e, this.pos); e.s = undefined; }); for (const o of t.offs) this.end(t, o.n); t.offs = []; }
+    this.pos = 0;
+    this.send();
+  }
+  go(countIn) {
+    this.play = true; this.pos = countIn ? -this.s.spb : 0; this.nextClick = this.pos;
+    for (const t of this.t) { for (const o of t.offs) this.end(t, o.n); t.offs = []; t.at = undefined; }
+  }
+
+  /* ---- recording ---- */
+  swing(q) { return Number.isInteger(q) && q & 1 ? this.s.sw * 0.005 : 0; }
+  take(t, n, v, exact, d) {
+    if (!this.play || this.rec < 0 || this.t[this.rec] !== t) return null;
+    let q = this.pos - (exact ? 0 : this.lat * this.s.bpm / 15);
+    if (!exact && this.snap) q = Math.round(q / this.snap) * this.snap;
+    else if (q < 0 && q > -1) q = 0;
+    if (q < 0) return null;
+    if (!exact && this.snap) q += this.swing(q);
+    const L = this.len, p = +mod(q, L).toFixed(3);
+    t.ev = t.ev.filter(e => !(e.n === n && Math.abs(e.p - p) < 0.2 && !e.open));
+    const e = { p, n, v, d: d || 0.5, at: q, open: !d, s: q };
+    t.ev.push(e); this.sort(t); this.dirty = true;
+    return e;
+  }
+  close(t, e, pos) { e.d = +Math.min(this.len - 0.05, Math.max(0.25, pos - e.at)).toFixed(3); e.open = false; this.dirty = true; }
+
+  /* ---- live playing ---- */
+  chord(n) {
+    const c = this.s.chord;
+    if (c === 'off') return [n];
+    if (c !== 'key' && c !== 'key7') return CHORDS[c].map(i => n + i);
+    const sc = this.s.minor ? MINOR : MAJOR, d = mod(n - this.s.key, 12);
+    let i = 6;
+    while (sc[i] > d) i--;
+    const root = n - d;
+    return (c === 'key7' ? [0, 2, 4, 6] : [0, 2, 4]).map(k => root + sc[(i + k) % 7] + 12 * Math.floor((i + k) / 7));
+  }
+  keyOn(ti, id, n, v) {
+    const t = this.t[ti];
+    if (t.keys.has(id)) this.keyOff(ti, id, true);
+    const notes = t.e.drum ? [n] : this.chord(n).filter(x => x > 0 && x < 127);
+    if (t.arp.mode !== 'off' && !t.e.drum) {
+      if (!t.down) { if (t.arp.hold) t.held = []; if (!t.held.length) { t.ai = 0; t.at = undefined; } }
+      t.down++;
+      t.keys.set(id, { arp: notes });
+      for (const x of notes) if (!t.held.some(h => h.n === x)) t.held.push({ n: x, v });
+      return;
+    }
+    const rec = [];
+    for (const x of notes) { this.start(t, x, v); rec.push(this.take(t, x, v)); }
+    t.keys.set(id, { notes, rec });
+    if (t.e.drum) rec.forEach(e => { if (e) { e.open = false; e.d = 0.5; } });
+  }
+  keyOff(ti, id, force) {
+    const t = this.t[ti], k = t.keys.get(id);
+    if (!k) return;
+    if (this.sus && !force) { this.susKeys.push([ti, id]); return; }
+    t.keys.delete(id);
+    if (k.arp) {
+      t.down = Math.max(0, t.down - 1);
+      if (!t.arp.hold) { const keep = new Set(); for (const o of t.keys.values()) (o.arp || []).forEach(x => keep.add(x)); t.held = t.held.filter(h => keep.has(h.n)); }
+      return;
+    }
+    k.notes.forEach((n, i) => { this.end(t, n); const e = k.rec[i]; if (e && e.open) this.close(t, e, this.pos - this.lat * this.s.bpm / 15); });
+  }
+  arpList(t) {
+    const m = t.arp.mode;
+    let a = t.held.map(h => h.n);
+    if (m !== 'order') a = a.slice().sort((x, y) => x - y);
+    if (m === 'steps') {
+      const lo = a[0], hi = a.length > 1 ? a[a.length - 1] : lo + 12, sc = this.s.minor ? MINOR : MAJOR, w = [];
+      for (let n = lo; n <= hi; n++) if (n === lo || n === hi || sc.includes(mod(n - this.s.key, 12))) w.push(n);
+      a = w;
+    }
+    const o = [];
+    for (let k = 0; k < t.arp.oct; k++) for (const n of a) if (n + 12 * k < 127 && !o.includes(n + 12 * k)) o.push(n + 12 * k);
+    if (m === 'down') o.reverse();
+    if (m === 'updown' || m === 'steps') for (let i = o.length - 2; i > 0; i--) o.push(o[i]);
+    return o;
+  }
+  arpTick(t) {
+    const m = t.arp.mode, v = t.held[t.held.length - 1].v, d = t.arp.rate * 0.6, pos = this.play ? this.pos : this.free;
+    let ns;
+    if (m === 'chord') ns = t.held.map(h => h.n);
+    else {
+      const l = this.arpList(t);
+      let i = t.ai++ % l.length;
+      if (m === 'random') { this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff; i = (this.seed >> 12) % l.length; if (l.length > 1 && l[i] === t.last) i = (i + 1) % l.length; t.last = l[i]; }
+      ns = [l[i]];
+    }
+    for (const n of ns) { this.start(t, n, v); t.offs.push({ a: pos + d, n, free: !this.play }); this.take(t, n, v, true, d); }
+  }
+
+  /* ---- one 32-sample block ---- */
+  block(outL, outR, o) {
+    const dt = 32 / 44100 * this.s.bpm / 15, L = this.len, playing = this.play, a = this.pos, b = a + dt, f = this.free, sil = this.t;
+    if (playing && b >= this.nextClick) {
+      if (this.click || a < 0) this.clk = { n: 0, hi: mod(Math.round(this.nextClick), this.s.spb) === 0 };
+      this.nextClick += 4;
+    }
+    for (const t of sil) {
+      for (let i = t.offs.length - 1; i >= 0; i--) { const x = t.offs[i]; if (x.free ? f >= x.a : a >= x.a) { this.end(t, x.n); t.offs.splice(i, 1); } }
+      if (playing && b > 0) {
+        const pa = mod(Math.max(0, a), L), pb = pa + (b - Math.max(0, a));
+        for (let w = 0; w < (pb > L ? 2 : 1); w++) {
+          const x0 = w ? 0 : pa, x1 = w ? pb - L : Math.min(pb, L);
+          let lo = 0, hi = t.ev.length;
+          while (lo < hi) { const m = (lo + hi) >> 1; if (t.ev[m].p < x0) lo = m + 1; else hi = m; }
+          for (; lo < t.ev.length && t.ev[lo].p < x1; lo++) {
+            const e = t.ev[lo], abs = a + (e.p - pa) + (w ? L : 0);
+            if (e.open || (e.s !== undefined && abs < e.s + 0.5)) continue;
+            this.start(t, e.n, e.v); t.offs.push({ a: abs + e.d, n: e.n });
+          }
+        }
+      }
+      if (t.arp.mode !== 'off' && t.held.length) {
+        const r = t.arp.rate, now = playing ? a : f;
+        if (playing) {
+          if (t.at === undefined || t.atFree) { t.at = Math.ceil(a / r - 1e-6) * r; t.atFree = false; }
+        } else if (t.at === undefined || !t.atFree) { t.at = f; t.atFree = true; }
+        const due = t.at + (r <= 1 && playing ? this.swing(Math.round(t.at * 1000) / 1000) : 0);
+        if (now + dt > due) { if (!(playing && a < 0)) this.arpTick(t); t.at += r; }
+      }
+      const e = t.e, g = t.mute ? 0 : (t.vol / 80) ** 2;
+      if (e.quiet < 1500) {
+        const p = e.run(), s = new Int32Array(e.x.memory.buffer, p, 64);
+        let mx = 0;
+        for (let i = 0; i < 32; i++) {
+          t.g += (g - t.g) * 0.004;
+          const l = s[2 * i] / 32768, r = s[2 * i + 1] / 32768, m = Math.abs(l) + Math.abs(r);
+          if (m > mx) mx = m;
+          outL[o + i] += l * t.g; outR[o + i] += r * t.g;
+        }
+        if (mx > 0.0002 || t.cnt.size) e.quiet = 0; else e.quiet++;
+        if (mx * t.g > t.pk) t.pk = mx * t.g;
+      } else t.g = g;
+    }
+    if (this.clk) {
+      const c = this.clk, w = (c.hi ? 1760 : 1174) * 2 * Math.PI / 44100;
+      for (let i = 0; i < 32; i++, c.n++) { const y = Math.sin(c.n * w) * Math.exp(-c.n / 500) * 0.35; outL[o + i] += y; outR[o + i] += y; }
+      if (c.n > 4000) this.clk = null;
+    }
+    this.free += dt;
+    if (playing) this.pos = b;
+  }
+  render(L, R) {
+    L.fill(0); R.fill(0);
+    for (let o = 0; o < L.length; o += 32) this.block(L, R, o);
+    if (++this.n % 8 === 0) {
+      if (this.dirty && this.n % 40 === 0) { this.dirty = false; this.send(); }
+      this.post({ t: 'st', pos: this.pos, play: this.play, rec: this.rec, pk: this.t.map(t => { const p = t.pk; t.pk *= 0.8; return p; }), on: [...this.t[this.sel].cnt.keys()] });
+    }
+  }
+
+  /* ---- messages from the page ---- */
+  msg(m) {
+    const t = this.t[m.i];
+    switch (m.t) {
+      case 'on': this.keyOn(m.i, m.id, m.n, m.v); break;
+      case 'off': this.keyOff(m.i, m.id); break;
+      case 'sus': this.sus = m.on; if (!m.on) { const k = this.susKeys; this.susKeys = []; k.forEach(([i, id]) => this.keyOff(i, id)); } break;
+      case 'bend': t.e.bend(m.v); break;
+      case 'lat': this.lat = m.v; break;
+      case 'sel': this.sel = m.i; if (this.rec >= 0 && this.rec !== m.i) this.rec = -1; break;
+      case 'play': if (this.play) this.stop(); else this.go(false); break;
+      case 'rec':
+        if (this.rec === m.i) { this.rec = -1; if (this.pos < 0) this.stop(); else t.ev.forEach(e => { if (e.open) this.close(t, e, this.pos); }); this.send(); break; }
+        this.mark(); this.rec = m.i; this.sel = m.i;
+        if (!this.play) this.go(true);
+        this.send(); break;
+      case 'clear': this.mark(); for (const o of t.offs) this.end(t, o.n); t.offs = []; t.ev = []; this.send(); break;
+      case 'undo': if (this.undo.length) { this.rec = -1; this.apply(this.undo.pop()); this.send(); } break;
+      case 'load': if (m.mark) this.mark(); this.rec = -1; this.apply(m.song); if (m.play && !this.play) this.go(false); this.send(); break;
+      case 'voice': this.quiet(t); t.v = m.v; t.P = null; t.e.voice(m.v, null); this.send(); break;
+      case 'vol': t.vol = m.v; break;
+      case 'mute': t.mute = m.v; break;
+      case 'arp': {
+        const was = t.arp.mode;
+        t.arp = { ...t.arp, ...m.v };
+        if ((was === 'off') !== (t.arp.mode === 'off')) { for (const id of [...t.keys.keys()]) this.keyOff(m.i, id, true); t.held = []; t.down = 0; }
+        if (!t.arp.hold && !t.down) t.held = [];
+        t.at = undefined; break;
+      }
+      case 'bpm': this.tempo(m.v); break;
+      case 'bars': this.setBars(m.v); this.send(); break;
+      case 'set': Object.assign(this.s, m.v); break;
+      case 'click': this.click = m.v; break;
+      case 'snap': this.snap = m.v; break;
+      case 'panic': this.t.forEach(x => this.quiet(x)); this.sus = false; this.susKeys = []; break;
+    }
+  }
+}
+
+if (typeof registerProcessor === 'function') registerProcessor('skoop', class extends AudioWorkletProcessor {
+  constructor(o) {
+    super();
+    this.r = new Float32Array(128);
+    this.c = new Core(o.processorOptions.bytes, m => this.port.postMessage(m));
+    this.port.onmessage = e => this.c.msg(e.data);
+    this.port.postMessage({ t: 'ready' });
+  }
+  process(_, out) { const a = out[0]; this.c.render(a[0], a[1] || this.r); return true; }
+});

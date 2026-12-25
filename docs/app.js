@@ -1,0 +1,309 @@
+/* Skooper: the page. GPL-3.0. The looper and the sound engine are in worklet.js. */
+(async () => {
+const $ = id => document.getElementById(id), el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
+const COL = ['#5b9bff', '#2ed573', '#ffc52e', '#ff7a3c', '#ff8fa3'], NAME = ['Bass', 'Chords', 'Lead', 'Drums', 'Extra'];
+const NOTE = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'], BLACK = [1, 3, 6, 8, 10];
+const LANES = [[36, 'Kick'], [35, 'Kick 2'], [38, 'Snare'], [39, 'Clap'], [42, 'Hat'], [46, 'Open hat'], [44, 'Pedal hat'], [37, 'Rim'], [40, 'Snare 2'], [43, 'Low tom'], [48, 'High tom'], [49, 'Crash'], [51, 'Ride'], [70, 'Shaker'], [63, 'Conga'], [56, 'Cowbell']];
+const GM = [1, 0, 7, 2, 3, 8, 9, 4, 9, 6, 9, 5, 10, 10, 11, 10, 12, 11, 12, 13, 11, 15, 11, 13, 12, 14, 14, 14, 14, 14, 14, 14, 15, 15, 13, 13, 15, 15, 13, 13, 7, 7, 7, 14, 14, 15, 15];
+const TYPES = [['off', 'Off'], ['key', 'In key'], ['key7', 'In key 7'], ['M', 'Major'], ['m', 'Minor'], ['M7', 'M7'], ['m7', 'm7'], ['M6', 'M6'], ['m6', 'm6'], ['M9', 'M9'], ['m9', 'm9'], ['s2', 'sus2'], ['s4', 'sus4']];
+const FKEY = { M6: 1, M7: 3, M9: 5, s2: 8, s4: 10, m6: 13, m7: 15, m9: 17, M: 20, m: 22, off: 25 }, FROOT = [7, 7, 9, 9, 11, 12, 12, 14, 14, 16, 16, 18];
+const MODES = [['off', 'Off'], ['up', 'Up'], ['down', 'Down'], ['updown', 'Up and down', 'Up/down'], ['random', 'Random'], ['steps', 'Steps between fingers', 'Steps'], ['order', 'As pressed', 'Pressed'], ['chord', 'Whole chord', 'Chord']];
+const RATES = [[4, '1/4'], [2, '1/8'], [4 / 3, '1/8T'], [1, '1/16'], [2 / 3, '1/16T'], [0.5, '1/32']];
+const SAVE = 'skooper-song';
+
+let D, bytes, node, ac, S, sel = 4, base = 48, mbase = 48, st = { pos: 0, play: false, rec: -1 }, loopOn = -1;
+const post = m => node && node.port.postMessage(m);
+const isDrum = i => S.tr[i].v >= 1000, vname = v => v >= 1000 ? D.kits[v - 1000] : D.sounds[v][1];
+// a long label and a short one for phones
+const two = (b, l, s = l) => { b.replaceChildren(...(l === s ? [l] : [el('span', 'lg', l), el('span', 'sm', s)])); return b; };
+const press = (b, on) => b.setAttribute('aria-pressed', on);
+const toast = t => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('on'), 2200); };
+
+try {
+  const get = async u => { const r = await fetch(u); if (!r.ok) throw new Error(u); return r; };
+  [D, bytes] = await Promise.all([get('data.json').then(r => r.json()), get('engine.wasm').then(r => r.arrayBuffer())]);
+} catch (e) { $('go').textContent = 'Start'; $('err').textContent = 'The sounds did not load. Check the connection and reload the page.'; return; }
+
+/* ---------- song ---------- */
+const track = (v, x) => ({ v, P: null, ev: [], vol: 80, mute: false, arp: { mode: 'off', rate: 2, oct: 1, hold: false }, ...x });
+const fromLoop = l => ({ bpm: l.bpm, bars: 4, spb: l.spb, sw: l.sw, tr: [...l.tr.map(t => ({ ...t, mute: false })), null] });
+const fresh = () => { const l = fromLoop(D.loops[5]); return { key: 0, minor: false, chord: 'off', ...l, tr: [...l.tr.map(t => t && track(t.v, t)).slice(0, 4), track(D.sounds.findIndex(s => s[1] === 'KALIMBA'))] }; };
+try { S = JSON.parse(localStorage.getItem(SAVE)); if (!S || S.tr.length !== 5) throw 0; loopOn = S.loop ?? -1; } catch { S = fresh(); loopOn = 5; }
+const save = () => { clearTimeout(save.t); save.t = setTimeout(() => { try { localStorage.setItem(SAVE, JSON.stringify({ ...S, loop: loopOn })); } catch {} }, 400); };
+
+/* ---------- lists ---------- */
+D.loops.forEach((l, i) => {
+  const g = D.groups.find(g => g[1] === i);
+  if (g) $('loops').append(el('h3', '', g[0]));
+  const b = el('button', 'row', l.n); b.append(el('span', '', l.bpm)); b.dataset.i = i;
+  b.onclick = () => { loopOn = i; post({ t: 'load', song: fromLoop(l), play: true, mark: true }); toast(`${l.n} loaded on tracks 1 to 4`); };
+  $('loops').append(b);
+});
+const CATS = [...new Set(D.sounds.map(s => s[0])), 'Drum kits'];
+$('cat').append(...CATS.map(c => new Option(c)));
+const inCat = c => c === 'Drum kits' ? D.kits.map((k, i) => [1000 + i, k]) : D.sounds.map((s, i) => [i, s[1], s[0]]).filter(x => x[2] === c);
+const catOf = v => v >= 1000 ? 'Drum kits' : D.sounds[v][0];
+const setVoice = (i, v) => { S.tr[i].v = v; post({ t: 'voice', i, v }); select(i); };
+const voiceList = () => {
+  $('voices').replaceChildren(...inCat($('cat').value).map(([v, n]) => { const b = el('button', 'row', n); b.dataset.v = v; b.onclick = () => setVoice(sel, v); return b; }));
+  markVoice();
+};
+const markVoice = () => { for (const b of $('voices').children) b.setAttribute('aria-current', +b.dataset.v === S.tr[sel].v); };
+$('cat').onchange = voiceList;
+
+/* ---------- tracks ---------- */
+const R = COL.map((c, i) => {
+  const r = el('div', 'tr'); r.style.setProperty('--c', c);
+  const num = el('button', 'num', i + 1), ct = el('div', 'ct'), vs = el('select', 'vs'), bt = el('div', 'bt'), rec = two(el('button', 'r'), 'Record', 'Rec'), mute = el('button', 'm', 'Mute'), clr = el('button', '', 'Clear');
+  const lane = el('div', 'lane'), cv = el('canvas'), ph = el('u'), em = el('em'), vol = el('div', 'vol'), sl = el('input'), mt = el('div', 'mt'), mi = el('i');
+  num.setAttribute('aria-label', `Track ${i + 1}, ${NAME[i]}`); vs.setAttribute('aria-label', `Voice of track ${i + 1}`);
+  for (const c of CATS) { const g = document.createElement('optgroup'); g.label = c; g.append(...inCat(c).map(([v, n]) => new Option(n, v))); vs.append(g); }
+  vs.onchange = () => { setVoice(i, +vs.value); vs.blur(); };
+  sl.type = 'range'; sl.min = 0; sl.max = 100; sl.setAttribute('aria-label', `Volume of track ${i + 1}`);
+  sl.oninput = () => { S.tr[i].vol = +sl.value; sl.style.setProperty('--v', sl.value + '%'); post({ t: 'vol', i, v: +sl.value }); save(); };
+  mt.append(mi); vol.append(el('span', '', 'Volume'), sl, mt); bt.append(rec, mute, clr); ct.append(vs, bt); lane.append(cv, em, ph); r.append(num, ct, lane, vol);
+  num.onclick = lane.onclick = () => select(i);
+  rec.onclick = () => { select(i); post({ t: 'rec', i }); };
+  mute.onclick = () => { S.tr[i].mute = !S.tr[i].mute; post({ t: 'mute', i, v: S.tr[i].mute }); draw(); save(); };
+  clr.onclick = () => { if (S.tr[i].ev.length) { post({ t: 'clear', i }); toast(`Track ${i + 1} cleared. Undo brings it back.`); } };
+  $('tracks').append(r);
+  return { r, vs, rec, mute, clr, lane, cv, ph, em, sl, mi };
+});
+const paint = i => {
+  const { cv, lane, em } = R[i], t = S.tr[i], w = lane.clientWidth, h = lane.clientHeight, q = Math.min(2, devicePixelRatio || 1), L = S.bars * S.spb;
+  if (!w) return;
+  cv.width = w * q; cv.height = h * q;
+  const c = cv.getContext('2d'); c.scale(q, q);
+  for (let s = 0; s < L; s += 4) { c.fillStyle = s % S.spb ? '#161c1d' : '#364040'; c.fillRect(s / L * w, 0, 1, h); }
+  c.fillStyle = COL[i];
+  const ev = t.ev.filter(e => e[0] < L), dr = isDrum(i);
+  const row = dr ? n => (n < 35 || n > 81 ? 0 : GM[n - 35]) : n => n;
+  let lo = dr ? 0 : 200, hi = dr ? 15 : 0;
+  if (!dr) { for (const e of ev) { lo = Math.min(lo, e[1]); hi = Math.max(hi, e[1]); } const x = Math.max(0, 12 - (hi - lo)) / 2; lo -= x; hi += x; }
+  const rh = (h - 6) / (hi - lo + 1), bh = Math.max(2, rh - 0.6);
+  for (const [p, n, v, d] of ev) {
+    c.globalAlpha = 0.45 + 0.55 * v / 127;
+    const x = p / L * w, ww = dr ? Math.max(3, w / L * 0.6) : Math.max(3, d / L * w - 1), y = 3 + (hi - row(n)) * rh;
+    c.fillRect(x, y, ww, bh);
+    if (x + ww > w) c.fillRect(0, y, x + ww - w, bh);
+  }
+  em.textContent = ev.length ? '' : i === sel ? 'Press Record and play' : 'Empty';
+};
+const draw = () => {
+  const L = S.bars * S.spb;
+  $('ruler').replaceChildren(...[...Array(S.bars)].map((_, i) => el('span', '', i + 1)));
+  R.forEach((r, i) => {
+    const t = S.tr[i];
+    r.r.classList.toggle('sel', i === sel); r.r.classList.toggle('mu', t.mute); press(r.mute, t.mute);
+    r.vs.value = t.v; r.sl.value = t.vol; r.sl.style.setProperty('--v', t.vol + '%'); r.clr.disabled = !t.ev.length;
+    paint(i);
+  });
+  if (document.activeElement !== $('bpm')) $('bpm').value = S.bpm;
+  for (const b of $('bars').children) press(b, +b.dataset.v === S.bars);
+  for (const b of $('loops').querySelectorAll('.row')) b.setAttribute('aria-current', +b.dataset.i === loopOn);
+  $('key').value = S.key; $('scale').value = +S.minor;
+  for (const b of $('types').children) press(b, b.dataset.v === S.chord);
+  const dr = isDrum(sel), a = S.tr[sel].arp, on = S.chord !== 'off';
+  $('chords').classList.toggle('on', on && !dr); press($('flower'), on); $('chords').classList.toggle('na', dr);
+  $('arp').classList.toggle('na', dr); $('at').textContent = dr ? 'not for drums' : `on track ${sel + 1}`;
+  for (const [id, v] of [['amode', a.mode], ['arate', a.rate], ['aoct', a.oct]]) for (const b of $(id).children) press(b, id === 'amode' ? b.dataset.v === v : Math.abs(+b.dataset.v - v) < 0.01);
+  press($('ahold'), a.hold);
+  $('anote').textContent = dr ? 'This track plays drums. Pick another track for arpeggios and chords.' : a.mode === 'steps' ? 'Hold a low and a high note. It walks the scale between them.' : a.mode === 'off' ? '' : 'Hold a few notes. The pattern follows the loop and records with it.';
+  if (!label.t) label();
+};
+const select = i => { const kind = isDrum(sel) + base; sel = i; post({ t: 'sel', i }); $('cat').value = catOf(S.tr[i].v); voiceList(); draw(); keys(); };
+
+/* ---------- transport ---------- */
+const seg = (id, list, fn) => $(id).append(...list.map(([v, n, s]) => { const b = two(el('button'), n, s); b.dataset.v = v; b.onclick = () => fn(v); return b; }));
+seg('bars', [1, 2, 4, 8].map(x => [x, x]), v => post({ t: 'bars', v }));
+const bpm = v => { S.bpm = Math.min(220, Math.max(40, Math.round(v) || S.bpm)); $('bpm').value = S.bpm; post({ t: 'bpm', v: S.bpm }); save(); };
+for (const [id, d] of [['tdn', -1], ['tup', 1]]) {
+  let h; const b = $(id), end = () => clearTimeout(h);
+  b.onpointerdown = () => { bpm(S.bpm + d); const go = n => { h = setTimeout(() => { bpm(S.bpm + d); go(70); }, n); }; go(400); };
+  b.onpointerup = b.onpointerleave = b.onpointercancel = end;
+  b.onclick = e => { if (!e.detail) bpm(S.bpm + d); };
+}
+$('bpm').onchange = e => { bpm(+e.target.value); e.target.blur(); };
+let taps = [];
+$('tap').onpointerdown = () => { const n = performance.now(); if (n - taps[taps.length - 1] > 2000) taps = []; taps.push(n); taps = taps.slice(-5); if (taps.length > 1) bpm(60000 * (taps.length - 1) / (n - taps[0])); };
+$('play').onclick = () => post({ t: 'play' });
+$('undo').onclick = () => post({ t: 'undo' });
+let clk = false;
+$('click').onclick = () => { clk = !clk; press($('click'), clk); post({ t: 'click', v: clk }); };
+$('snap').onchange = e => { post({ t: 'snap', v: +e.target.value }); e.target.blur(); };
+
+/* ---------- chords and arpeggio ---------- */
+let lastType = 'key';
+const setChord = v => { if (v !== 'off') lastType = v; S.chord = v; post({ t: 'set', v: { chord: v } }); fpress(FKEY[v] ?? 20); label(); draw(); save(); };
+seg('types', TYPES, v => setChord(v));
+$('flower').onclick = () => setChord(S.chord === 'off' ? lastType : 'off');
+$('key').append(...NOTE.map((n, i) => new Option(n, i)));
+$('key').onchange = $('scale').onchange = e => { S.key = +$('key').value; S.minor = $('scale').value === '1'; post({ t: 'set', v: { key: S.key, minor: S.minor } }); e.target.blur(); save(); };
+const label = (n, q) => {
+  clearTimeout(label.t); label.t = 0;
+  if (n === undefined) {
+    $('cn').textContent = S.chord === 'off' ? 'Chords' : TYPES.find(t => t[0] === S.chord)[1];
+    $('cs').textContent = S.chord === 'off' ? 'Tap the flower to turn them on' : 'On. One key plays a chord.';
+  } else { $('cn').textContent = NOTE[n % 12] + (q ? ' ' + q : ''); label.t = setTimeout(() => label(), 1500); }
+};
+const arp = v => { S.tr[sel].arp = { ...S.tr[sel].arp, ...v }; post({ t: 'arp', i: sel, v }); draw(); save(); };
+seg('amode', MODES, mode => arp({ mode })); seg('arate', RATES, rate => arp({ rate })); seg('aoct', [[1, '1', '1 oct'], [2, '2', '2 oct'], [3, '3', '3 oct']], oct => arp({ oct }));
+$('ahold').onclick = () => arp({ hold: !S.tr[sel].arp.hold });
+
+/* the flower: another copy of the engine, only for its Chords page */
+let F, fq = [];
+const fpress = k => { if (F) { fq.push([k, 1], [k, 0]); fq = fq.slice(-8); } };
+const flowerNote = n => {
+  const sc = S.minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+  let q = { M: '', m: 'minor', off: '' }[S.chord] ?? TYPES.find(t => t[0] === S.chord)[1], r = n;
+  if (S.chord.startsWith('key')) {
+    while (!sc.includes((r - S.key + 120) % 12)) r--;
+    const i = sc.indexOf((r - S.key + 120) % 12), up = k => (sc[(i + k) % 7] - sc[i] + 12) % 12;
+    const min = up(2) === 3; q = up(4) === 6 ? 'dim' : min ? 'minor' : '';
+    if (S.chord === 'key7') q = (up(4) === 6 ? 'half dim' : min ? 'm' : up(6) === 11 ? 'M' : '') + '7';
+    fpress(FKEY[min ? 'm' : 'M']);
+  }
+  fpress(FROOT[r % 12]); label(r, q);
+};
+try {
+  const m = await WebAssembly.compile(bytes), im = {};
+  for (const i of WebAssembly.Module.imports(m)) (im[i.module] ??= {})[i.name] = () => 0;
+  const x = (await WebAssembly.instantiate(m, im)).exports;
+  x.init(); x.intro(4400); x.repaint(); x.btn(1, 1); x.frame(); x.btn(1, 0); x.frame(); F = x;
+} catch {}
+const fx = $('fc').getContext('2d'); let ft = 0, still = matchMedia('(prefers-reduced-motion:reduce)').matches, seen = true;
+new IntersectionObserver(e => seen = e[0].isIntersecting).observe($('flower'));
+const flower = t => {
+  if (!F || !seen || t - ft < 40 || (still && !fq.length && ft)) return;
+  F.audio(Math.min(4096, Math.max(32, (t - ft) * 44.1 | 0))); ft = t;
+  const k = fq.shift(); if (k) F.key(k[0], k[1]);
+  F.frame(); fx.putImageData(new ImageData(new Uint8ClampedArray(F.memory.buffer, F.screen(), 230400), 240, 240), 0, -22);
+};
+
+/* ---------- playing ---------- */
+const live = new Map(), lit = new Set();
+const noteOn = (id, n, v, i = sel) => {
+  if (!node) return;
+  if (live.has(id)) noteOff(id);
+  live.set(id, { i, n }); post({ t: 'on', i, id, n, v });
+  if (!isDrum(i)) flowerNote(n);
+  light();
+};
+const noteOff = id => { const l = live.get(id); if (l) { live.delete(id); post({ t: 'off', i: l.i, id }); light(); } };
+const wi = k => { let c = 0; for (let j = 0; j < k; j++) if (!BLACK.includes(j % 12)) c++; return c; };
+const lane = k => { k = Math.max(0, Math.min(24, k)); return k === 22 ? 15 : wi(BLACK.includes(k % 12) ? k - 1 : k); };
+const keyNote = k => isDrum(sel) ? LANES[lane(k)][0] : base + k;
+let kt = '';
+const keys = () => {
+  const dr = isDrum(sel), id = dr + ',' + base + ',' + sel;
+  $('kt').textContent = dr ? `Drum keys for ${vname(S.tr[sel].v)}` : `Keys for ${vname(S.tr[sel].v)}`;
+  $('odn').parentNode.style.visibility = dr ? 'hidden' : '';
+  $('kb').style.setProperty('--c', COL[sel]);
+  if (id === kt) return; kt = id;
+  $('kb').replaceChildren(...[[0, 12, 7], [12, 25, 8]].map(([a, b, n]) => {
+    const o = el('div', 'oc'); o.style.width = n / 15 * 100 + '%';
+    for (let k = a; k < b; k++) {
+      const bl = BLACK.includes(k % 12), x = wi(k) - wi(a), e = el('div', 'k ' + (bl ? 'bk' : 'w'));
+      e.dataset.k = k; e.style.width = (bl ? 66 : 100) / n + '%'; e.style.left = (bl ? x - 0.33 : x) / n * 100 + '%';
+      e.textContent = dr ? (!bl || k === 22 ? LANES[lane(k)][1] : '') : k % 12 ? '' : 'C' + ((base + k) / 12 - 1);
+      o.append(e);
+    }
+    return o;
+  }));
+  light();
+};
+const light = () => {
+  const on = new Set(lit); for (const l of live.values()) if (l.i === sel) on.add(l.n);
+  for (const e of $('kb').querySelectorAll('.k')) { const k = +e.dataset.k; e.classList.toggle('lt', on.has(keyNote(k)) && !(isDrum(sel) && BLACK.includes(k % 12) && k !== 22)); }
+};
+const oct = d => { base = Math.min(84, Math.max(12, base + d)); keys(); };
+$('odn').onclick = () => oct(-12); $('oup').onclick = () => oct(12);
+const kb = $('kb'), under = e => document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#kb .k'), ptr = new Map();
+const vel = (e, k) => { const r = k.getBoundingClientRect(); return Math.round(60 + 60 * Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))); };
+kb.onpointerdown = e => { const k = under(e); if (!k) return; e.preventDefault(); kb.setPointerCapture(e.pointerId); ptr.set(e.pointerId, k); noteOn('p' + e.pointerId, keyNote(+k.dataset.k), vel(e, k)); };
+kb.onpointermove = e => { if (!ptr.has(e.pointerId)) return; const k = under(e); if (k && k !== ptr.get(e.pointerId)) { ptr.set(e.pointerId, k); noteOn('p' + e.pointerId, keyNote(+k.dataset.k), vel(e, k)); } };
+kb.onpointerup = kb.onpointercancel = e => { ptr.delete(e.pointerId); noteOff('p' + e.pointerId); };
+const PC = 'awsedftgyhujkolp;\'';
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || !node || /INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'range') return;
+  const k = e.key.toLowerCase();
+  if (k === ' ') { e.preventDefault(); if (!e.repeat) post({ t: 'play' }); return; }
+  const i = PC.indexOf(k); if (i >= 0 && k.length === 1) { e.preventDefault(); if (!e.repeat) noteOn('c' + k, keyNote(i), 100); }
+});
+addEventListener('keyup', e => { if (e.key === ' ' && node && e.target.tagName === 'BUTTON') e.preventDefault(); noteOff('c' + e.key.toLowerCase()); });
+const panic = () => { for (const id of [...live.keys()]) noteOff(id); };
+addEventListener('blur', () => { for (const id of [...live.keys()]) if (id[0] !== 'm') noteOff(id); });
+
+/* ---------- MIDI ---------- */
+let ma;
+const midiMsg = e => {
+  const [s, a, b] = e.data, c = s & 15, type = s & 0xf0, id = 'm' + c + '.' + a;
+  if (s >= 0xf0) return;
+  if (type === 0x90 && b) {
+    $('midi').classList.add('hit'); clearTimeout(midiMsg.t); midiMsg.t = setTimeout(() => $('midi').classList.remove('hit'), 150);
+    if (c === 9) { // the drum channel: standard drum notes
+      const i = isDrum(sel) ? sel : [3, 4, 0, 1, 2].find(isDrum);
+      if (i !== undefined) return noteOn(id, LANES[a < 35 || a > 81 ? 0 : GM[a - 35]][0], b, i);
+    }
+    while (a > mbase + 24) mbase += 12;
+    while (a < mbase) mbase -= 12;
+    if (isDrum(sel)) noteOn(id, LANES[lane(a - mbase)][0], b);
+    else { if (base !== mbase) { base = mbase; keys(); } noteOn(id, a, b); }
+  } else if (type === 0x80 || type === 0x90) noteOff(id);
+  else if (type === 0xb0 && a === 64) post({ t: 'sus', on: b >= 64 });
+  else if (type === 0xb0 && (a === 123 || a === 120)) panic();
+  else if (type === 0xe0) post({ t: 'bend', i: sel, v: ((b << 7) | a) - 8192 });
+};
+const midiList = () => {
+  const l = [...ma.inputs.values()].filter(i => i.state === 'connected' && !/midi through/i.test(i.name || ''));
+  for (const i of ma.inputs.values()) i.onmidimessage = midiMsg;
+  $('midi').classList.toggle('on', !!l.length);
+  $('midi').lastChild.textContent = l.length ? l.map(i => i.name || 'MIDI keyboard').join(', ') : 'No MIDI keyboard';
+};
+const midi = async () => {
+  const say = t => { $('midi').lastChild.textContent = t; };
+  if (!navigator.requestMIDIAccess) return say('This browser has no MIDI. Use Chrome.');
+  try { ma = await navigator.requestMIDIAccess(); ma.onstatechange = () => { panic(); midiList(); }; midiList(); } catch { say('MIDI is blocked. Tap to retry.'); }
+};
+$('midi').onclick = async () => { await midi(); if (ma && !$('midi').classList.contains('on')) toast('Plug the keyboard in by USB. It shows here when it is found.'); };
+
+/* ---------- start ---------- */
+addEventListener('resize', draw);
+const tick = t => {
+  requestAnimationFrame(tick); flower(t);
+  const L = S.bars * S.spb, x = st.play && st.pos >= 0 ? st.pos % L / L : 0;
+  R.forEach((r, i) => { r.ph.style.transform = `translateX(${x * r.lane.clientWidth}px)`; r.mi.style.transform = `scaleX(${Math.min(1, st.pk ? st.pk[i] : 0)})`; });
+};
+const heard = m => {
+  if (m.t === 'song') { S = { ...S, ...m.song }; $('undo').disabled = !m.undo; draw(); keys(); markVoice(); save(); }
+  if (m.t === 'st') {
+    const ch = m.play !== st.play || m.rec !== st.rec || (m.pos < 0) !== (st.pos < 0);
+    const same = m.on.length === lit.size && m.on.every(n => lit.has(n));
+    st = m;
+    if (!same) { lit.clear(); m.on.forEach(n => lit.add(n)); light(); }
+    if (ch) { press($('play'), m.play); $('play').lastChild.textContent = m.play ? 'Stop' : 'Play'; }
+    if (ch || m.pos < 0) R.forEach((r, i) => { const on = m.rec === i; press(r.rec, on); r.r.classList.toggle('rc', on); if (on) m.pos < 0 ? two(r.rec, 'In ' + Math.ceil(-m.pos / 4)) : two(r.rec, 'Stop rec', 'Stop'); else two(r.rec, 'Record', 'Rec'); });
+  }
+};
+$('go').onclick = async () => {
+  $('go').disabled = true; $('go').textContent = 'Starting…';
+  try {
+    ac = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100, latencyHint: 'interactive' });
+    ac.resume();
+    await ac.audioWorklet.addModule('worklet.js');
+    const n = new AudioWorkletNode(ac, 'skoop', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { bytes } });
+    await new Promise((ok, no) => { n.onprocessorerror = no; n.port.onmessage = ok; });
+    n.port.onmessage = e => heard(e.data);
+    const g = ac.createGain(), l = ac.createDynamicsCompressor(); g.gain.value = 0.6; l.threshold.value = -6; l.knee.value = 4; l.ratio.value = 14; l.attack.value = 0.002; l.release.value = 0.12;
+    n.connect(g).connect(l).connect(ac.destination);
+    node = n; window.skooper = { get song() { return S; }, get state() { return st; }, midiMsg, ac };
+    post({ t: 'load', song: S }); post({ t: 'sel', i: sel });
+    const lat = () => post({ t: 'lat', v: (ac.baseLatency || 0) + (ac.outputLatency || 0) }); lat(); setInterval(lat, 2000);
+    $('start').remove(); midi();
+    const wake = () => navigator.wakeLock?.request('screen').catch(() => {}); wake();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { wake(); ac.resume(); } });
+  } catch (e) { $('go').disabled = false; $('go').textContent = 'Try again'; $('err').textContent = 'The sound could not start in this browser. Try an up to date Chrome.'; console.error(e); }
+};
+select(sel); label(); requestAnimationFrame(tick);
+$('go').disabled = false; $('go').textContent = 'Start';
+})();

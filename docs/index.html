@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Skooper</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="A five-track loop maker for any MIDI keyboard, with the Skoop sounds.">
+<meta name="theme-color" content="#0c3f47">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><rect width='8' height='8' fill='%230c3f47'/><path fill='%23ff8fa3' d='M3 1h2v1h1v2H5v1H3V4H2V2h1z'/><path fill='%23ffd9a0' d='M3 2h2v2H3z'/><path fill='%232fae6b' d='M3.5 5h1v3h-1z'/></svg>">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<div id="app">
+<header class="bar">
+  <h1>Skooper</h1>
+  <button id="play" class="play" aria-pressed="false"><i></i><span>Play</span></button>
+  <div class="grp" role="group" aria-label="Tempo"><button id="tdn" class="sq" aria-label="Slower">−</button><label class="tempo"><input id="bpm" type="number" inputmode="numeric" min="40" max="220" value="120" aria-label="Beats per minute"><span>BPM</span></label><button id="tup" class="sq" aria-label="Faster">+</button><button id="tap" class="b">Tap</button></div>
+  <div class="grp" role="group" aria-label="Bars in the loop"><span class="lb">Bars</span><div class="seg" id="bars"></div></div>
+  <div class="grp"><button id="click" class="b tg" aria-pressed="false">Click</button><label class="lb" for="snap">Snap</label><select id="snap"><option value="1">1/16</option><option value="2">1/8</option><option value="0">Off</option></select><button id="undo" class="b" disabled>Undo</button></div>
+  <button id="midi" class="midi"><i></i><span>No MIDI keyboard</span></button>
+</header>
+<div class="body">
+  <section class="loops card" aria-labelledby="lh"><h2 id="lh">Loop packs</h2><div id="loops" class="scroll"></div></section>
+  <section class="screen" aria-label="Tracks"><div class="ruler" id="ruler"></div><div id="tracks"></div></section>
+  <section class="voices card" aria-labelledby="vh"><h2 id="vh">Voices</h2><select id="cat" aria-label="Kind of voice"></select><div id="voices" class="scroll"></div></section>
+</div>
+<section class="keys card"><div class="kh"><h2 id="kt">Keys</h2><div class="grp"><span class="lb">Octave</span><button id="odn" class="sq" aria-label="Octave down">−</button><button id="oup" class="sq" aria-label="Octave up">+</button></div></div><div id="kb"></div></section>
+<div class="two">
+  <section class="chords" id="chords"><button id="flower" aria-pressed="false" aria-label="Chords on or off"><canvas id="fc" width="240" height="136"></canvas><span class="cn"><b id="cn">Chords</b><small id="cs">Tap the flower to turn them on</small></span></button>
+    <div class="cb"><div class="chips" id="types"></div>
+    <div class="grp"><label class="lb" for="key">Key</label><select id="key"></select><select id="scale" aria-label="Scale"><option value="0">major</option><option value="1">minor</option></select></div></div></section>
+  <section class="arp card" id="arp"><h2><span class="lg">Arpeggio</span><span class="sm">Arp</span> <small id="at"></small></h2>
+    <div class="chips" id="amode"></div>
+    <div class="ar"><div><span class="lb">Speed</span><div class="seg" id="arate"></div></div><div><span class="lb">Octaves</span><div class="seg" id="aoct"></div></div><button id="ahold" class="b tg" aria-pressed="false">Hold</button></div>
+    <p class="note" id="anote"></p></section>
+</div>
+<footer>Free software under <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a>. Sounds, loops and flower come from Skoop, built on <a href="https://github.com/isod89/sloop-fm1">SLOOP</a>, <a href="https://github.com/illuminus5/skiff">Skiff</a> and <a href="https://github.com/FicusFicusov/CoralFlower">CoralFlower</a>. <a href="LICENSE.txt">License text</a>. Your song is kept in this browser.</footer>
+</div>
+<div id="start"><div><h1>Skooper</h1><p>Plug in a keyboard, press Start and allow MIDI. You can also play with touch, a mouse or the computer’s keys.</p><button id="go" disabled>Loading…</button><p id="err" role="alert"></p></div></div>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body></html>

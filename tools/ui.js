@@ -1,0 +1,38 @@
+const { chromium } = require('playwright-core'), http = require('http'), fs = require('fs'), path = require('path');
+const T = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', wasm: 'application/wasm' };
+const srv = http.createServer((q, r) => { const f = path.join('docs', q.url === '/' ? 'index.html' : path.basename(q.url)); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': T[f.split('.').pop()] || 'text/plain' }); r.end(fs.readFileSync(f)); }).listen(8099);
+const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, e);
+(async () => {
+  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+  const one = async (name, o) => {
+    const c = await b.newContext(o), p = await c.newPage(); const errs = [];
+    p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
+    // a stand-in MIDI keyboard
+    await p.addInitScript(() => { const i = { name: 'FM-1', state: 'connected' }; navigator.requestMIDIAccess = async () => ({ inputs: new Map([['a', i]]) }); window.fake = (...d) => i.onmidimessage({ data: d }); });
+    await p.goto('http://localhost:8099/'); await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(500);
+    const S = () => p.evaluate(() => JSON.parse(JSON.stringify(skooper.song))), st = () => p.evaluate(() => skooper.state);
+    ok(name + ' MIDI name shown', (await p.textContent('#midi')).includes('FM-1'));
+    await p.click('#loops .row:nth-of-type(6)'); await p.waitForTimeout(600);
+    let s = await S(); ok(name + ' loop loads and plays', (await st()).play && s.tr[0].ev.length > 0, s.bpm + ' ' + (await st()).pk.map(x => x.toFixed(2)));
+    const a = (await st()).pos, t0 = Date.now(); await p.waitForTimeout(1500); ok(name + ' clock runs in real time', Math.abs(((await st()).pos - a) / (s.bpm / 15) - (Date.now() - t0) / 1000) < 0.15);
+    // record track 5 from the MIDI keyboard
+    await p.click('#tracks .tr:nth-child(5) .r'); await p.evaluate(() => fake(0x90, 72, 100)); await p.waitForTimeout(300); await p.screenshot({ path: `/tmp/${name}-rec.png` }); await p.evaluate(() => fake(0x80, 72, 0)); await p.waitForTimeout(300);
+    s = await S(); ok(name + ' MIDI note recorded', s.tr[4].ev.length === 1 && s.tr[4].ev[0][1] === 72, JSON.stringify(s.tr[4].ev));
+    await p.click('#tracks .tr:nth-child(5) .r');
+    // chord + arp
+    await p.click('#types [data-v=key]'); await p.click('#amode [data-v=steps]'); await p.evaluate(() => { fake(0x90, 60, 90); }); await p.waitForTimeout(1500); await p.screenshot({ path: `/tmp/${name}-chord.png`, fullPage: true }); ok(name + ' arp sounds', (await st()).pk[4] > 0.01); await p.evaluate(() => fake(0x80, 60, 0));
+    await p.click('#amode [data-v=off]'); await p.click('#flower'); s = await S(); ok(name + ' flower toggles chords', s.chord === 'off');
+    // drums
+    await p.click('#tracks .tr:nth-child(4) .num'); ok(name + ' drum keys labelled', (await p.textContent('#kb')).includes('Snare') && (await p.textContent('#kb')).includes('Cowbell'));
+    await p.evaluate(() => { fake(0x90, 60, 100); fake(0x99, 38, 100); }); await p.waitForTimeout(60); await p.screenshot({ path: `/tmp/${name}-drum.png`, fullPage: true }); await p.evaluate(() => { fake(0x80, 60, 0); fake(0x89, 38, 0); });
+    await p.click('#tracks .tr:nth-child(4) .m'); await p.click('#tracks .tr:nth-child(5) .ct button:nth-child(3)'); await p.click('#tup'); await p.click('#bars [data-v="8"]'); await p.waitForTimeout(300);
+    s = await S(); ok(name + ' mute, clear, tempo, 8 bars', s.tr[3].mute && !s.tr[4].ev.length && s.bpm === 123 && s.bars === 8, `${s.bpm} ${s.bars}`);
+    await p.click('#undo'); await p.waitForTimeout(200); ok(name + ' undo', (await S()).tr[4].ev.length === 1);
+    await p.selectOption('#tracks .tr:nth-child(2) .vs', '1005'); await p.waitForTimeout(200); ok(name + ' drum kit on another track', (await S()).tr[1].v === 1005);
+    await p.waitForTimeout(500); await p.reload(); await p.waitForSelector('#go:enabled'); ok(name + ' song survives reload', await p.evaluate(() => JSON.parse(localStorage['skooper-song']).tr[1].v === 1005));
+    ok(name + ' no sideways scroll', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    ok(name + ' no errors', !errs.filter(e => !/fonts|ERR_/.test(e)).length, errs.join(' / ')); await c.close();
+  };
+  try { await Promise.all([one('desk', { viewport: { width: 1366, height: 860 } }), one('phone', { viewport: { width: 393, height: 830 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })]); } catch (e) { console.log(String(e).slice(0, 700)); }
+  await b.close(); srv.close();
+})();
