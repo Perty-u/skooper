@@ -16,7 +16,7 @@ const srv = http.createServer((q, r) => { const f = path.join('docs', q.url === 
         const cut = [...document.querySelectorAll('.bar button,.bt button,.arp button,.cb button,.cb select,.gh button,#kb .k,#gk [data-k],#call')].filter(e => vis(e) && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1));
         const spill = ['.bar', '.screen', '.arp', '.chords', '.cb', '.gd', '.keys', 'footer'].filter(s => { const e = document.querySelector(s); return e.scrollHeight > e.clientHeight + 1; });
         const small = Math.round(Math.min(...[...document.querySelectorAll('.bt button,.arp button,.cb button')].map(e => box(e).height)));
-        return { fits: document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth, out: out.map(e => e.id || e.textContent).slice(0, 5), cut: cut.map(e => e.id || e.textContent).slice(0, 8), spill, small, bar: Math.round(box(document.querySelector('.bar')).height) };
+        return { fits: scrollY === 0 && box(document.querySelector('#app')).bottom <= innerHeight + 1 && box(document.querySelector('#help')).top >= innerHeight - 1 && document.documentElement.scrollWidth <= innerWidth, out: out.map(e => e.id || e.textContent).slice(0, 5), cut: cut.map(e => e.id || e.textContent).slice(0, 8), spill, small, bar: Math.round(box(document.querySelector('.bar')).height) };
       });
       console.log(r.fits && !r.out.length && !r.cut.length && !r.spill.length ? 'ok  ' : 'FAIL', w + 'x' + h, what, JSON.stringify(r)); await p.screenshot({ path: `/tmp/k${w}-${what}.png` });
     };
