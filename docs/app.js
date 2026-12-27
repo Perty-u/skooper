@@ -299,6 +299,7 @@ const PC = 'awsedftgyhujkolp;\'';
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || !node || /INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'range') return;
   const k = e.key.toLowerCase();
+  if ($('mh').open) return;
   if (k === ' ') { e.preventDefault(); if (!e.repeat) post({ t: 'play' }); return; }
   const i = PC.indexOf(k); if (i >= 0 && k.length === 1) { e.preventDefault(); if (!e.repeat) noteOn('c' + k, keyNote(i), 100); }
 });
@@ -331,13 +332,51 @@ const midiList = () => {
   for (const i of ma.inputs.values()) i.onmidimessage = midiMsg;
   $('midi').classList.toggle('on', !!l.length);
   $('midi').lastChild.textContent = l.length ? l.map(i => i.name || 'MIDI keyboard').join(', ') : 'No MIDI keyboard';
+  if (l.length && $('mh').open) { $('mh').close(); toast(`${$('midi').lastChild.textContent} is connected. Play a key.`); }
 };
+const say = t => { $('midi').lastChild.textContent = t; };
+const midiPerm = async () => { try { return (await navigator.permissions.query({ name: 'midi' })).state; } catch { return ''; } };
+// asks the browser for MIDI; resolves to what stands in the way: 'none' (no MIDI in this browser), 'blocked', 'ask' (the question was closed), 'empty' or 'ok'
 const midi = async () => {
-  const say = t => { $('midi').lastChild.textContent = t; };
-  if (!navigator.requestMIDIAccess) return say('This browser has no MIDI. Use Chrome.');
-  try { ma = await navigator.requestMIDIAccess(); ma.onstatechange = () => { panic(); midiList(); }; midiList(); } catch { say('MIDI is blocked. Tap to retry.'); }
+  if (!navigator.requestMIDIAccess) { say('This browser has no MIDI'); return 'none'; }
+  const wait = setTimeout(() => { say('Allow MIDI?'); if ($('mh').open) midiHelp('wait'); }, 500);
+  try {
+    const n = await navigator.requestMIDIAccess();
+    if (ma) { ma.onstatechange = null; for (const i of ma.inputs.values()) i.onmidimessage = null; }
+    ma = n; ma.onstatechange = () => { panic(); midiList(); };
+  } catch {
+    $('midi').classList.remove('on');
+    if (await midiPerm() === 'prompt') { say('Allow MIDI?'); return 'ask'; }
+    say('MIDI is blocked'); return 'blocked';
+  } finally { clearTimeout(wait); }
+  midiList(); return $('midi').classList.contains('on') ? 'ok' : 'empty';
 };
-$('midi').onclick = async () => { await midi(); if (ma && !$('midi').classList.contains('on')) toast('Plug the keyboard in by USB. It shows here when it is found.'); };
+const MAC = /Mac/.test(navigator.platform) && !navigator.maxTouchPoints, DROID = /Android/.test(navigator.userAgent);
+const HELP = {
+  wait: ['Choose Allow', ['Your browser is asking if Skooper may use MIDI. The question is near the address bar. Choose Allow.']],
+  ask: ['MIDI is not allowed yet', ['Press Try again, then choose Allow when your browser asks.']],
+  blocked: ['MIDI is blocked for this site', ['The browser won’t ask again by itself once it’s blocked. You need to unblock it:', DROID ? 'Tap the icon to the left of the web address, then Permissions.' : 'Click the icon to the left of the web address, then Site settings.', 'Set MIDI devices to Allow, or reset the permissions.', 'Reload this page.', 'If you opened Skooper inside another app, open it in Chrome instead.']],
+  none: ['This browser can’t use MIDI', ['Safari doesn’t support MIDI keyboards, and neither does any browser on iPhone or iPad.', 'Open Skooper in Chrome on a computer or an Android phone.']],
+  empty: ['MIDI is allowed, but no keyboard was found', [
+    `Your browser gave Skooper permission, but your ${MAC ? 'Mac' : DROID ? 'phone' : 'computer'} isn’t offering it a keyboard. Lights on the keyboard only prove it has power.`,
+    'Try another USB cable. Many cables only charge and carry no data.', 'Plug it straight in, without a hub, and try another port if you have one.',
+    ...(MAC ? ['Quit Chrome fully with ⌘Q, then open it again with the keyboard plugged in.', 'To see if the Mac finds it, open the Audio MIDI Setup app and choose Window, then Show MIDI Studio. If the keyboard isn’t there, the cable, port or keyboard is the problem, not Skooper.']
+      : DROID ? ['Swipe down, tap the USB notification and look for a MIDI option.'] : ['Close the browser fully, then open it again with the keyboard plugged in.'])]],
+};
+const midiHelp = why => {
+  const [h, l] = HELP[why]; $('mhh').textContent = h; $('mhl').replaceChildren(...l.map(t => el('li', '', t)));
+  $('mhr').hidden = why === 'none'; $('mhr').textContent = why === 'blocked' ? 'Reload page' : 'Try again'; $('mhr').dataset.why = why;
+  if (!$('mh').open) $('mh').showModal();
+};
+const midiTry = async () => {
+  const b = $('mhr'); b.disabled = true; let slow = setTimeout(() => midiHelp('wait'), 500);
+  const why = await midi(); clearTimeout(slow); b.disabled = false;
+  if (why !== 'ok') { const again = $('mh').open && $('mhh').textContent === HELP[why][0]; midiHelp(why); if (again) { b.textContent = 'Still not found'; setTimeout(() => { b.textContent = 'Try again'; }, 1500); } }
+  else { if ($('mh').open) $('mh').close(); toast(`${$('midi').lastChild.textContent} is connected. Play a key.`); }
+};
+$('midi').onclick = midiTry;
+$('mhr').onclick = () => $('mhr').dataset.why === 'blocked' ? location.reload() : midiTry();
+$('mhx').onclick = () => $('mh').close();
 
 /* ---------- start ---------- */
 addEventListener('resize', draw);
