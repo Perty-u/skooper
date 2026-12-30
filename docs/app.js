@@ -423,6 +423,42 @@ addEventListener('blur', () => { for (const id of [...live.keys()]) if (id[0] !=
 
 /* ---------- MIDI ---------- */
 let ma;
+/* the keyboard's own sliders, knobs and mod. Every maker numbers them differently, so an unknown one takes the next free
+ * slider here the first time it moves. The person can change that in the box behind the keyboard's name, and it is remembered */
+const CKEY = 'skooper-controls', AIMS = [...FX.map(([n, say]) => say || n), 'Vibrato', ...COL.map((c, i) => `Volume of track ${i + 1}`), 'Volume of your track', 'Speed', 'Nothing'];
+const VIB = 8, VOL = 9, MYVOL = 14, SPEED = 15, NONE = 16, USUAL = { 1: VIB, 5: 0, 7: MYVOL, 11: MYVOL, 71: 2, 74: 1, 91: 6, 93: 4 }; // the ones the MIDI standard names
+const NOTCC = a => a === 0 || a === 6 || a === 32 || a === 38 || a >= 96 && a <= 101 || a >= 120; // bank changes and the like
+let aims = {}; try { for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem(CKEY)) || {})) if (+k >= 0 && +k < 2048 && AIMS[v]) aims[k] = v; } catch {}
+const keepAims = () => { try { localStorage.setItem(CKEY, JSON.stringify(aims)); } catch {} };
+const ctlName = k => `${{ 1: 'Mod', 5: 'Portamento', 7: 'Volume', 11: 'Expression', 71: 'Resonance', 74: 'Cutoff', 91: 'Reverb', 93: 'Chorus' }[k & 127] || 'Control'} ${k & 127}${k >> 7 ? `, channel ${(k >> 7) + 1}` : ''}`;
+const aim = (k, v) => { // v: 0 to 127
+  const to = aims[k];
+  if (to < 8) {
+    if (isDrum(sel) && FX[to][2]) return;
+    let x = to === 7 ? Math.round(v / 127 * 4) : to === 1 ? Math.round((v < 64 ? (v - 64) / 64 : (v - 64) / 63) * 100) : Math.round(v / 127 * 100); if (to === 1 && Math.abs(x) < 6) x = 0;
+    FR[to].s.value = x; fxShow(to, x); fxAny(); post({ t: 'fx', i: sel, k: to, v: x }); clearTimeout(aim.t); aim.t = setTimeout(() => post({ t: 'sync' }), 250);
+  } else if (to === VIB) { if (modOn !== undefined && modOn !== sel) post({ t: 'mod', i: modOn, v: 0 }); modOn = v ? sel : undefined; post({ t: 'mod', i: sel, v }); }
+  else if (to <= MYVOL) { const { sl } = R[to === MYVOL ? sel : to - VOL]; sl.value = Math.round(v / 127 * 100); sl.oninput(); }
+  else if (to === SPEED) bpm(60 + v);
+};
+let modOn, bendOn;
+const ctl = (k, v) => {
+  if (aims[k] === undefined) {
+    const used = new Set(Object.values(aims)), free = [...FX.keys(), VOL, VOL + 1, VOL + 2, VOL + 3, VOL + 4].find(x => !used.has(x)), known = USUAL[k & 127];
+    aims[k] = known ?? free ?? NONE; keepAims(); if (aims[k] !== NONE && known !== VIB) toast(`${ctlName(k)} on your keyboard now moves ${AIMS[aims[k]]}`);
+    if ($('mc').open) ctlList();
+  }
+  aim(k, v); const r = $('mcl').querySelector(`[data-k="${k}"]`); if (r && $('mc').open) { r.classList.add('hit'); clearTimeout(r.t); r.t = setTimeout(() => r.classList.remove('hit'), 400); r.querySelector('i').style.width = v / 127 * 100 + '%'; }
+};
+const ctlList = () => {
+  const ks = Object.keys(aims).map(Number); $('mcn').hidden = !!ks.length; $('mcr').hidden = !ks.length;
+  $('mcl').replaceChildren(...ks.map(k => {
+    const l = el('label', 'mcr'), s = el('select'), n = el('span', '', ctlName(k)); l.dataset.k = k; n.append(el('i')); s.append(...AIMS.map((x, i) => new Option(x, i))); s.value = aims[k];
+    s.onchange = () => { if (aims[k] === VIB && modOn !== undefined) { post({ t: 'mod', i: modOn, v: 0 }); modOn = undefined; } aims[k] = +s.value; keepAims(); }; l.append(n, s); return l;
+  }));
+};
+$('mcr').onclick = () => { aims = {}; keepAims(); ctlList(); if (modOn !== undefined) { post({ t: 'mod', i: modOn, v: 0 }); modOn = undefined; } };
+$('mcx').onclick = () => $('mc').close();
 const midiMsg = e => {
   const [s, a, b] = e.data, c = s & 15, type = s & 0xf0, id = 'm' + c + '.' + a;
   // the play and stop buttons on keyboards that have them (MIDI Start, Continue and Stop)
@@ -441,7 +477,8 @@ const midiMsg = e => {
   } else if (type === 0x80 || type === 0x90) noteOff(id);
   else if (type === 0xb0 && a === 64) post({ t: 'sus', on: b >= 64 });
   else if (type === 0xb0 && (a === 123 || a === 120)) panic();
-  else if (type === 0xe0) post({ t: 'bend', i: sel, v: ((b << 7) | a) - 8192 });
+  else if (type === 0xb0 && !NOTCC(a)) ctl(c << 7 | a, b);
+  else if (type === 0xe0) { const v = ((b << 7) | a) - 8192; if (bendOn !== undefined && bendOn !== sel) post({ t: 'bend', i: bendOn, v: 0 }); bendOn = v ? sel : undefined; post({ t: 'bend', i: sel, v }); }
 };
 const midiList = () => {
   const l = [...ma.inputs.values()].filter(i => i.state === 'connected' && !/midi through/i.test(i.name || ''));
@@ -490,7 +527,7 @@ const midiTry = async () => {
   if (why !== 'ok') { const again = $('mh').open && $('mhh').textContent === HELP[why][0]; midiHelp(why); if (again) { b.textContent = 'Still not found'; setTimeout(() => { b.textContent = 'Try again'; }, 1500); } }
   else { if ($('mh').open) $('mh').close(); toast(`${$('midi').lastChild.textContent} is connected. Play a key.`); }
 };
-$('midi').onclick = midiTry;
+$('midi').onclick = () => { if (!$('midi').classList.contains('on')) return midiTry(); ctlList(); $('mct').textContent = $('midi').lastChild.textContent; $('mc').showModal(); };
 $('mhr').onclick = () => $('mhr').dataset.why === 'blocked' ? location.reload() : midiTry();
 $('mhx').onclick = () => $('mh').close();
 

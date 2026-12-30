@@ -19,7 +19,7 @@ class Engine {
     this.x.init();
     this.dv = new DataView(this.x.memory.buffer);
     this.dv.setUint8(SEL, 0);
-    this.drum = false; this.quiet = 9999; this.settle = 0; this.fx = NOFX; this.own();
+    this.drum = false; this.quiet = 9999; this.settle = 0; this.fx = NOFX; this.pb = this.vib = this.lfo = 0; this.own();
   }
   voice(id, P) {
     this.off();
@@ -32,7 +32,7 @@ class Engine {
     this.quiet = 0; this.settle = 80;
   }
   /* the engine finishes some voice changes (FM patches) in its screen loop: run that a few times after a change */
-  run() { if (this.settle && this.settle-- % 20 === 1) this.x.frame(); return this.x.audio(32); }
+  run() { if (this.settle && this.settle-- % 20 === 1) this.x.frame(); if (this.vib) this.wave(); return this.x.audio(32); }
   bpm(b) { this.dv.setInt16(BPM, b, true); }
   own() { this.base = [33, 34, 35, 36, GLIDE, TIMED].map(k => this.dv.getInt16(SYN + k * 2, true)); } // what the sound has by itself
   setFx(fx) {
@@ -50,7 +50,10 @@ class Engine {
     for (let i = 0; i < VOICES; i++) { const o = SYN + V0 + i * VSIZE, a = this.dv.getUint32(o + V_AGE, true); if (a > age && this.dv.getInt32(o + V_PITCH, true)) { age = a; from = this.dv.getInt32(o + V_PITCH, true); } }
     if (from) for (let i = 0; i < VOICES; i++) { const o = SYN + V0 + i * VSIZE; if (!this.dv.getUint8(o + V_ACTIVE)) this.dv.setInt32(o + V_PITCH, from, true); }
   }
-  bend(v) { this.dv.setInt16(SYN + BEND, v, true); }
+  bend(v) { this.pb = v; if (!this.vib) this.dv.setInt16(SYN + BEND, v, true); }
+  /* the mod wheel: vibrato, up to about half a semitone each way. The engine's bend is 2 semitones at 8192 */
+  mod(v) { this.vib = v; if (!v) { this.lfo = 0; this.bend(this.pb); } }
+  wave() { this.lfo = (this.lfo + 5.6 * 32 / 44100) % 1; this.dv.setInt16(SYN + BEND, Math.max(-8192, Math.min(8191, Math.round(this.pb + Math.sin(this.lfo * 2 * Math.PI) * this.vib * 19))), true); }
   on(n, v) { this.quiet = 0; if (!this.drum && this.fx[FX.glide]) this.slide(); this.x.trk_note_on(this.drum ? DRUM : SYN, n, v); }
   noff(n) { if (!this.drum) this.x.trk_note_off(SYN, n); }
   off() { for (let n = 0; n < 128; n++) this.x.trk_note_off(SYN, n); }
@@ -326,6 +329,7 @@ class Core {
       case 'off': this.keyOff(m.i, m.id); break;
       case 'sus': this.sus = m.on; if (!m.on) { const k = this.susKeys; this.susKeys = []; k.forEach(([i, id]) => this.keyOff(i, id)); } break;
       case 'bend': t.e.bend(m.v); break;
+      case 'mod': t.e.mod(m.v); break;
       case 'lat': this.lat = m.v; break;
       case 'sel': this.sel = m.i; if (this.rec >= 0 && this.rec !== m.i) this.rec = -1; break;
       case 'play': if (this.play) this.stop(); else this.go(false); break;

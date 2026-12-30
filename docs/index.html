@@ -49,6 +49,8 @@
 <li>Plug the keyboard in with a USB cable that carries data. The one that came with it is the safest choice, because some cables only charge.</li>
 <li>Choose <b>Allow</b> when the browser asks about MIDI. The keyboard’s name then shows at the top.</li>
 <li>If you see <b>No MIDI keyboard</b> there instead, press it to find out what’s wrong.</li>
+<li>Pitch bend and mod work on the track you play. Mod adds vibrato.</li>
+<li>Move a slider or knob on the keyboard and it takes the next Skooper slider: the first is Glide, then Filter, and so on. Press the keyboard’s name at the top to choose what each one does, such as a track’s volume. For Filter, the middle is off.</li>
 <li>Play and Stop buttons on the keyboard start and stop the loop, if it sends the standard MIDI messages.</li></ol></div>
 <div><h3>Record your own part</h3><ol>
 <li>Press a track’s number to choose it. Your keys now play that track.</li>
@@ -88,6 +90,9 @@
 </div><a href="#app">Back to the top</a></section>
 <div id="start"><div><h1>Skooper</h1><p>Plug in a keyboard, press Start and allow MIDI. You can also play with touch, a mouse or the computer’s keys.</p><button id="go" disabled>Loading…</button><p id="err" role="alert"></p></div></div>
 <dialog id="mh" aria-labelledby="mhh"><h2 id="mhh"></h2><ul id="mhl"></ul><div class="grp"><button id="mhr" class="b">Try again</button><button id="mhx" class="b">Close</button></div></dialog>
+<dialog id="mc" aria-labelledby="mct"><h2 id="mct"></h2><p>It’s connected. The pitch wheel or strip bends the track you play, and mod adds vibrato.</p>
+<h3>Sliders and knobs</h3><p id="mcn">Move one on your keyboard and it takes the next Skooper slider, starting with Glide. Then you can change it here.</p><div id="mcl"></div>
+<div class="grp"><button id="mcx" class="b go" type="button">Done</button><button id="mcr" class="b" type="button">Forget these</button></div></dialog>
 <dialog id="ml" aria-labelledby="mlt"><h2 id="mlt">Save this loop</h2>
 <form id="mlf"><input id="mln" maxlength="30" autocomplete="off" aria-label="Name" enterkeyhint="done"><button class="b go">Save</button></form>
 <p>It keeps all 5 tracks, their sounds and effects, the speed and the key. It goes to the top of the Loops list in this browser.</p>
