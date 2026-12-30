@@ -94,7 +94,7 @@ class Core {
     const m = new WebAssembly.Module(bytes);
     this.t = [];
     for (let i = 0; i < 5; i++) this.t.push({ e: new Engine(m), v: 0, P: null, ev: [], vol: 80, mute: false, arp: { mode: 'off', rate: 2, oct: 1, hold: false }, g: 0, pk: 0, cnt: new Map(), offs: [], keys: new Map(), held: [], down: 0, ai: 0, rec: null, fx: NOFX, filter: new Filter(), stut: new Stutter(), buf: new Float32Array(64) });
-    this.s = { bpm: 120, bars: 4, spb: 16, sw: 0, key: 0, minor: false, chord: 'off' };
+    this.s = { bpm: 120, bars: 4, spb: 16, sw: 0, key: 0, minor: false, nokey: false, chord: 'off' };
     this.play = false; this.pos = 0; this.free = 0; this.rec = -1; this.sel = 0; this.snap = 1; this.click = false;
     this.lat = 0; this.sus = false; this.susKeys = []; this.undo = []; this.clk = null; this.n = 0; this.seed = 1;
   }
@@ -108,7 +108,7 @@ class Core {
   mark() { this.undo.push(this.song()); if (this.undo.length > 20) this.undo.shift(); }
   apply(o) {
     const spb = this.s.spb;
-    for (const k of ['bpm', 'bars', 'spb', 'sw', 'key', 'minor', 'chord', 'steps']) if (o[k] !== undefined) this.s[k] = o[k];
+    for (const k of ['bpm', 'bars', 'spb', 'sw', 'key', 'minor', 'nokey', 'chord', 'steps']) if (o[k] !== undefined) this.s[k] = o[k];
     if (spb !== this.s.spb && this.play) this.pos = Math.max(0, mod(Math.floor(this.pos / spb), this.s.bars) * this.s.spb);
     o.tr.forEach((q, i) => {
       if (!q) return;
@@ -231,7 +231,7 @@ class Core {
     if (m !== 'order') a = a.slice().sort((x, y) => x - y);
     if (m === 'steps') {
       const lo = a[0], hi = a.length > 1 ? a[a.length - 1] : lo + 12, sc = this.s.minor ? MINOR : MAJOR, w = [];
-      for (let n = lo; n <= hi; n++) if (n === lo || n === hi || sc.includes(mod(n - this.s.key, 12))) w.push(n);
+      for (let n = lo; n <= hi; n++) if (n === lo || n === hi || this.s.nokey || sc.includes(mod(n - this.s.key, 12))) w.push(n);
       a = w;
     }
     const o = [];

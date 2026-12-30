@@ -29,7 +29,7 @@ const fromLoop = l => ({ bpm: l.bpm, bars: 4, spb: l.spb, sw: l.sw, tr: [...l.tr
 const FIRST = D.loops.findIndex(l => l.n === 'Indie electro'); // the loop a new visitor starts with
 // track 5, the one you play, starts empty with the same VOX LEAD as the loop's melody
 const lead = l => { const v = D.sounds.findIndex(s => s[1] === 'VOX LEAD'); return track(v, { P: l.tr.find(t => t && t.v === v)?.P.slice() ?? null }); };
-const fresh = () => { const l = fromLoop(D.loops[FIRST]); return { key: 0, minor: false, chord: 'off', ...l, tr: [...l.tr.map(t => t && track(t.v, t)).slice(0, 4), lead(l)] }; };
+const fresh = () => { const l = fromLoop(D.loops[FIRST]); return { key: 0, minor: false, nokey: false, chord: 'off', ...l, tr: [...l.tr.map(t => t && track(t.v, t)).slice(0, 4), lead(l)] }; };
 try { S = JSON.parse(localStorage.getItem(SAVE)); if (!S || S.tr.length !== 5) throw 0; loopOn = S.loop ?? -1; } catch { S = fresh(); loopOn = FIRST; }
 const save = () => { clearTimeout(save.t); save.t = setTimeout(() => { try { localStorage.setItem(SAVE, JSON.stringify({ ...S, loop: loopOn })); } catch {} }, 400); };
 
@@ -41,7 +41,7 @@ const num = (x, lo, hi, d) => Number.isFinite(x) ? Math.min(hi, Math.max(lo, x))
 const cleanSong = o => { // a file can hold anything, so take only what fits
   if (!o || !Array.isArray(o.tr) || o.tr.length !== 5) throw new Error('not a loop');
   const spb = o.spb === 12 ? 12 : 16, bars = [1, 2, 4, 8].includes(o.bars) ? o.bars : 4;
-  return { bpm: Math.round(num(o.bpm, 40, 220, 120)), bars, spb, sw: num(o.sw, 0, 100, 0), key: Math.round(num(o.key, 0, 11, 0)), minor: !!o.minor, steps: !!o.steps, chord: 'off', tr: o.tr.map(t => {
+  return { bpm: Math.round(num(o.bpm, 40, 220, 120)), bars, spb, sw: num(o.sw, 0, 100, 0), key: Math.round(num(o.key, 0, 11, 0)), minor: !!o.minor, nokey: !!o.nokey && !o.steps, steps: !!o.steps, chord: 'off', tr: o.tr.map(t => {
     const v = Math.round(num(t?.v, 0, 999 + D.kits.length, 0)), a = t?.arp || {};
     return {
       v: v < 1000 && v >= D.sounds.length ? 0 : v, mute: !!t?.mute, vol: num(t?.vol, 0, 100, 80),
@@ -162,7 +162,7 @@ const draw = () => {
   $('call').disabled = !S.tr.some(t => t.ev.length);
   for (const b of $('loops').querySelectorAll('.row')) b.setAttribute('aria-current', b.dataset.i === String(loopOn));
   drawFx();
-  $('key').value = S.key; $('scale').value = +S.minor;
+  $('key').value = S.nokey ? 'off' : S.key; $('scale').value = +S.minor; $('scale').hidden = !!S.nokey;
   for (const b of $('types').children) press(b, b.dataset.v === S.chord);
   const dr = isDrum(sel), a = S.tr[sel].arp, on = S.chord !== 'off';
   $('chords').classList.toggle('on', on && !dr); press($('boat'), on); $('chords').classList.toggle('na', dr);
@@ -231,11 +231,21 @@ $('snap').onchange = e => { post({ t: 'snap', v: +e.target.value }); e.target.bl
 const boat = Boat($('bc')), still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let lastType = S.chord && S.chord !== 'off' ? S.chord : 'key';
 S.chord = 'off'; // chords always start off; the boat brings back the last type
-const setChord = v => { if (v !== 'off') lastType = v; S.chord = v; post({ t: 'set', v: { chord: v } }); if (!still) boat.fish(); label(); rehold(); draw(); keys(); save(); };
+const setChord = v => { if (v.startsWith('key')) needKey('In key chords follow it'); if (v !== 'off') lastType = v; S.chord = v; post({ t: 'set', v: { chord: v } }); if (!still) boat.fish(); label(); rehold(); draw(); keys(); save(); };
 seg('types', TYPES, v => setChord(v));
 $('boat').onclick = () => setChord(S.chord === 'off' ? lastType : 'off');
-$('key').append(...NOTE.map((n, i) => new Option(n, i)));
-$('key').onchange = $('scale').onchange = e => { S.key = +$('key').value; S.minor = $('scale').value === '1'; post({ t: 'set', v: { key: S.key, minor: S.minor } }); rehold(); e.target.blur(); keys(); save(); };
+$('key').append(new Option('Off', 'off'), ...NOTE.map((n, i) => new Option(n, i)));
+$('key').onchange = $('scale').onchange = e => {
+  S.nokey = $('key').value === 'off'; if (!S.nokey) S.key = +$('key').value; S.minor = $('scale').value === '1';
+  const v = { key: S.key, minor: S.minor, nokey: S.nokey };
+  if (S.nokey) { // what follows the key stops too
+    if (S.steps) v.steps = S.steps = false;
+    if (S.chord.startsWith('key')) v.chord = S.chord = 'off';
+    if (lastType.startsWith('key')) lastType = 'M';
+  }
+  post({ t: 'set', v }); label(); rehold(); e.target.blur(); draw(); keys(); save();
+};
+const needKey = what => { if (S.nokey) { S.nokey = false; post({ t: 'set', v: { nokey: false } }); toast(`Key is back on, because ${what}`); } };
 const label = (n, q) => {
   clearTimeout(label.t); label.t = 0;
   if (n === undefined) {
@@ -245,7 +255,7 @@ const label = (n, q) => {
 };
 const arp = v => { const was = S.tr[sel].arp.mode === 'off'; S.tr[sel].arp = { ...S.tr[sel].arp, ...v }; post({ t: 'arp', i: sel, v }); if (was !== (S.tr[sel].arp.mode === 'off')) rehold(); draw(); keys(); save(); };
 seg('amode', MODES, mode => arp({ mode })); seg('arate', RATES, rate => arp({ rate })); seg('aoct', [[1, '1', '1 oct'], [2, '2', '2 oct'], [3, '3', '3 oct']], oct => arp({ oct }));
-seg('kmode', [[0, 'Normal keys', 'Normal'], [1, 'Scale steps']], v => { S.steps = !!v; post({ t: 'set', v: { steps: S.steps } }); rehold(); draw(); keys(); save(); });
+seg('kmode', [[0, 'Normal keys', 'Normal'], [1, 'Scale steps']], v => { if (v) needKey('Scale steps follow it'); S.steps = !!v; post({ t: 'set', v: { steps: S.steps } }); rehold(); draw(); keys(); save(); });
 $('ahold').onclick = () => arp({ hold: !S.tr[sel].arp.hold });
 
 // what a key plays with the current settings: root note, chord name, and whether an off-scale key moved to the scale
@@ -338,15 +348,15 @@ const keyText = k => {
   return [NOTE[x.r % 12] + (oc && Number.isInteger(oc) ? oc : ''), x.q, x.moved];
 };
 const degree = n => (S.minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11]).indexOf((n - S.key + 120) % 12);
-const fill = (e, k) => { const d = steps() ? -1 : degree(base + k); e.classList.toggle('ik', d >= 0); e.classList.toggle('rt', d === 0); // softly colors the keys that are in the key, its first note a little more
+const fill = (e, k) => { const d = steps() || S.nokey ? -1 : degree(base + k); e.classList.toggle('ik', d >= 0); e.classList.toggle('rt', d === 0); // softly colors the keys that are in the key, its first note a little more
   const [a, b, m] = keyText(k); e.replaceChildren(...cap(k), el('span', '', a), el('small', '', b)); e.classList.toggle('mv', m); e.classList.toggle('st', steps()); e.classList.toggle('ty', steps() && BLACK.includes(k % 12) && stepType(base + k) === S.chord); };
 const guide = () => {
   const dr = isDrum(sel), a = S.tr[sel].arp, kn = NOTE[S.key] + (S.minor ? ' minor' : ' major');
   let t = dr ? 'Each white key is a drum. A black key repeats the white key on its left, except the last one.'
     : steps() ? `${S.key ? 'Transposed: the' : 'The'} C key plays ${NOTE[S.key]}, step 1 of ${kn}. The numbers are the steps of the scale. Black keys pick the chord type, with more in the upper octave. Press the lit one again to turn chords off.`
-    : S.chord === 'off' ? `Not transposed: C plays C. The colored keys are in ${kn}.`
+    : S.chord === 'off' ? `Not transposed: C plays C.${S.nokey ? '' : ` Color on top marks the keys in ${kn}.`}`
     : S.chord.startsWith('key') ? `Not transposed. Each key plays a chord that fits ${kn}. Striped keys are not in ${kn}, so they play the next chord down.`
-    : 'Not transposed. Each key plays the same kind of chord, built on its own note. The colored keys are in ' + kn + '.';
+    : 'Not transposed. Each key plays the same kind of chord, built on its own note.' + (S.nokey ? '' : ` Color on top marks the keys in ${kn}.`);
   if (!dr && a.mode !== 'off') t += a.mode === 'chord' ? ' The arpeggio repeats the whole chord while you hold it.' : ' The arpeggio plays the notes you hold one by one.';
   $('kmode').hidden = dr; for (const b of $('kmode').children) press(b, +b.dataset.v === +!!S.steps);
   $('gp').textContent = t;
