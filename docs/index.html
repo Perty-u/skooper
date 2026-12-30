@@ -25,7 +25,8 @@
 </div>
 <section id="fx" role="group" aria-label="Glide and effects"></section>
 <div class="two">
-  <section class="chords" id="chords"><button id="boat" aria-pressed="false" aria-label="Chords on or off"><canvas id="bc"></canvas><span class="cn"><b id="cn">Chords</b><small id="cs">Tap for chords</small></span></button>
+  <button id="boat" aria-label="Set off fireworks over the boat"><canvas id="bc"></canvas></button>
+  <section class="chords" id="chords" aria-labelledby="cht"><div class="chh"><h2 id="cht">Chords</h2><b id="cn"></b></div>
     <div class="cb"><div class="chips" id="types"></div></div>
     <p id="gp"></p></section>
   <section class="arp card" id="arp"><h2>Arpeggio <small id="at"></small></h2>
@@ -42,7 +43,7 @@
 <li>Press <b>Play</b>. A loop starts on tracks 1 to 4.</li>
 <li>Play along on track 5 with your keyboard, the keys on the screen, or a computer’s letter keys. The small letters on the keys show which is which.</li>
 <li>Pick another loop from <b>Loops</b> whenever you like. It replaces tracks 1 to 4 and leaves track 5 alone.</li>
-<li>Many loops show their key, such as <b>Am</b> for A minor. Set <b>Key</b>, above the keyboard, to the same one. The keys that fit it then get color along the top, and the chords and Scale steps fit the loop. A loop without one has no single clear key. Set <b>Key</b> to Off if you don’t want the colors.</li></ol></div>
+<li>Each loop shows its key, such as <b>Am</b> for A minor. Set <b>Key</b>, above the keyboard, to the same one. The keys that fit it then get color along the top, and the chords and Scale steps fit the loop. Set <b>Key</b> to Off if you don’t want the colors.</li></ol></div>
 <div><h3>Connect a keyboard</h3><ol>
 <li>Open Skooper in Chrome on a computer or an Android phone. Safari, iPhones and iPads can’t use MIDI keyboards.</li>
 <li>Plug the keyboard in with a USB cable that carries data. The one that came with it is the safest choice, because some cables only charge.</li>
@@ -63,9 +64,8 @@
 <li><b>Reset</b> next to the sliders turns them all off for the track you chose.</li>
 <li>Change the speed with <b>−</b> and <b>+</b>, or press <b>Tap</b> a few times in time with the music.</li>
 <li>On a drum track, the names on the keys show which drum each one plays.</li></ul></div>
-<div><h3>Chords and the boat</h3><ul>
-<li>Press the boat to turn chords on. One key then plays a whole chord. Press it again to turn them off.</li>
-<li>The boat sails along with you. Every note sets off a firework, and the moon crosses the sky once per loop.</li>
+<div><h3>Chords</h3><ul>
+<li>Pick a kind of chord and one key plays the whole chord. <b>Off</b> goes back to single notes.</li>
 <li><b>In key</b> picks chords that fit the <b>Key</b> you choose above the keyboard, so it’s the easiest one to start with.</li>
 <li><b>Scale steps</b>, above the keyboard, numbers the white keys 1 to 7 and keeps them all in the key. The black keys then choose the type of chord.</li></ul></div>
 <div><h3>Arpeggios</h3><ul>
@@ -77,6 +77,9 @@
 <li>Press <b>Save</b> next to <b>Loops</b> and give it a name. It goes to the top of the list, under My loops.</li>
 <li>To keep a copy or send it to someone, press <b>Save</b>, then <b>Download</b> next to the loop.</li>
 <li>To load that file on another device, press <b>Save</b> there, then <b>Open a file</b>.</li></ul></div>
+<div><h3>The boat</h3><ul>
+<li>It sails along with you. Your notes set off fireworks, and the moon crosses the sky once per loop.</li>
+<li>The light changes every second time round. Tap the sky for a firework of your own.</li></ul></div>
 <div><h3>Start over</h3><ul>
 <li><b>Undo</b> takes back the last recording, clear or loop change.</li>
 <li><b>Clear</b> empties one track. <b>Clear all</b> empties all five.</li>

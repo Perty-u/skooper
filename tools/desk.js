@@ -14,7 +14,7 @@ const srv = http.createServer((q, r) => { const f = path.join('docs', q.url === 
         const box = e => e.getBoundingClientRect(), vis = e => e.offsetParent && box(e).width;
         const out = [...document.querySelectorAll('#app button,#app select,#app input,#app p,#kb .k,#app h2')].filter(e => vis(e) && !e.closest('.scroll') && (box(e).bottom > innerHeight + 1 || box(e).right > innerWidth + 1));
         const cut = [...document.querySelectorAll('.bar button,.bt button,.arp button,.fx,.cb button,.cb select,.kh button,#kb .k,#call')].filter(e => vis(e) && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1));
-        const spill = ['.bar', '.screen', '.arp', '.chords', '.cb', '.keys', 'footer'].filter(s => { const e = document.querySelector(s); return e.scrollHeight > e.clientHeight + 1; });
+        const spill = ['.bar', '.screen', '.arp', '.chords', '#boat', '.cb', '.keys', 'footer'].filter(s => { const e = document.querySelector(s); return e.scrollHeight > e.clientHeight + 1; });
         const small = Math.round(Math.min(...[...document.querySelectorAll('.bt button,.arp button,.cb button')].map(e => box(e).height)));
         return { fits: scrollY === 0 && box(document.querySelector('#app')).bottom <= innerHeight + 1 && box(document.querySelector('#help')).top >= innerHeight - 1 && document.documentElement.scrollWidth <= innerWidth, out: out.map(e => e.id || e.textContent).slice(0, 5), cut: cut.map(e => e.id || e.textContent).slice(0, 8), spill, small, bar: Math.round(box(document.querySelector('.bar')).height) };
       });

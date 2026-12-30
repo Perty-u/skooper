@@ -165,7 +165,7 @@ const draw = () => {
   $('key').value = S.nokey ? 'off' : S.key; $('scale').value = +S.minor; $('scale').hidden = !!S.nokey;
   for (const b of $('types').children) press(b, b.dataset.v === S.chord);
   const dr = isDrum(sel), a = S.tr[sel].arp, on = S.chord !== 'off';
-  $('chords').classList.toggle('on', on && !dr); press($('boat'), on); $('chords').classList.toggle('na', dr);
+  $('chords').classList.toggle('on', on && !dr); $('chords').classList.toggle('na', dr);
   $('arp').classList.toggle('na', dr); $('ky').hidden = dr; $('at').textContent = dr ? 'not for drums' : `on track ${sel + 1}`;
   for (const [id, v] of [['amode', a.mode], ['arate', a.rate], ['aoct', a.oct]]) for (const b of $(id).children) press(b, id === 'amode' ? b.dataset.v === v : Math.abs(+b.dataset.v - v) < 0.01);
   press($('ahold'), a.hold);
@@ -219,7 +219,7 @@ $('call').onclick = () => { loopOn = -1; post({ t: 'clearall' }); toast('All 5 t
 let clk = false;
 $('click').onclick = () => { clk = !clk; press($('click'), clk); post({ t: 'click', v: clk }); };
 $('reset').onclick = () => { // back to what a new visitor gets; Undo brings the old song back
-  panic(); S = { ...fresh(), steps: false }; loopOn = FIRST; lastType = 'key'; base = mbase = 48; taps = [];
+  panic(); S = { ...fresh(), steps: false }; loopOn = FIRST; base = mbase = 48; taps = [];
   if (clk) $('click').click();
   $('snap').value = '1'; post({ t: 'snap', v: 1 });
   post({ t: 'load', song: S, mark: true, stop: true }); select(4); label(); showLoop(); save();
@@ -229,11 +229,12 @@ $('snap').onchange = e => { post({ t: 'snap', v: +e.target.value }); e.target.bl
 
 /* ---------- chords and arpeggio ---------- */
 const boat = Boat($('bc')), still = matchMedia('(prefers-reduced-motion:reduce)').matches;
-let lastType = S.chord && S.chord !== 'off' ? S.chord : 'key';
-S.chord = 'off'; // chords always start off; the boat brings back the last type
-const setChord = v => { if (v.startsWith('key')) needKey('In key chords follow it'); if (v !== 'off') lastType = v; S.chord = v; post({ t: 'set', v: { chord: v } }); if (!still) boat.fish(); label(); rehold(); draw(); keys(); save(); };
+S.chord = 'off'; // chords always start off
+const setChord = v => { if (v.startsWith('key')) needKey('In key chords follow it'); S.chord = v; post({ t: 'set', v: { chord: v } }); if (!still) boat.fish(); label(); rehold(); draw(); keys(); save(); };
 seg('types', TYPES, v => setChord(v));
-$('boat').onclick = () => setChord(S.chord === 'off' ? lastType : 'off');
+$('boat').onclick = e => { // a firework where you tap
+  const r = $('boat').getBoundingClientRect(); if (!still) boat.note(60 + Math.random() * 12 | 0, true, e.detail ? e.clientX - r.left : undefined, e.detail ? Math.min(e.clientY - r.top, r.height * .5) : undefined);
+};
 $('key').append(new Option('Off', 'off'), ...NOTE.map((n, i) => new Option(n, i)));
 $('key').onchange = $('scale').onchange = e => {
   S.nokey = $('key').value === 'off'; if (!S.nokey) S.key = +$('key').value; S.minor = $('scale').value === '1';
@@ -241,7 +242,6 @@ $('key').onchange = $('scale').onchange = e => {
   if (S.nokey) { // what follows the key stops too
     if (S.steps) v.steps = S.steps = false;
     if (S.chord.startsWith('key')) v.chord = S.chord = 'off';
-    if (lastType.startsWith('key')) lastType = 'M';
   }
   post({ t: 'set', v }); label(); rehold(); e.target.blur(); draw(); keys(); save();
 };
@@ -249,8 +249,7 @@ const needKey = what => { if (S.nokey) { S.nokey = false; post({ t: 'set', v: { 
 const label = (n, q) => {
   clearTimeout(label.t); label.t = 0;
   if (n === undefined) {
-    $('cn').textContent = S.chord === 'off' ? 'Chords' : TYPES.find(t => t[0] === S.chord)[1];
-    $('cs').textContent = S.chord === 'off' ? 'Tap for chords' : 'One key, one chord';
+    $('cn').textContent = '';
   } else { $('cn').textContent = NOTE[n % 12] + (q || ''); label.t = setTimeout(() => label(), 1500); }
 };
 const arp = v => { const was = S.tr[sel].arp.mode === 'off'; S.tr[sel].arp = { ...S.tr[sel].arp, ...v }; post({ t: 'arp', i: sel, v }); if (was !== (S.tr[sel].arp.mode === 'off')) rehold(); draw(); keys(); save(); };
@@ -284,7 +283,7 @@ new IntersectionObserver(e => seen = e[0].isIntersecting).observe($('boat'));
 const fire = (n, big) => { if (!still && seen) boat.note(n, big); };
 const heardNotes = on => { let c = 0; for (const n of on) if (!shot.has(n) && ![...live.values()].some(l => l.n === n) && c++ < 4) fire(n, false); shot = new Set(on); };
 const scene = t => {
-  if (!seen || t - bt < 40 || (still && bt && !boat.stale())) return;
+  if (!seen || t - bt < 33 || (still && bt && !boat.stale())) return;
   const L = S.bars * S.spb; bt = t;
   boat.draw(t, { play: st.play && st.pos >= 0, x: st.play && st.pos >= 0 ? st.pos % L / L : 0, bars: S.bars, loud: st.pk ? Math.max(...st.pk) : 0, lit: S.chord !== 'off' && !isDrum(sel) }, still);
 };
@@ -353,9 +352,9 @@ const fill = (e, k) => { const d = steps() || S.nokey ? -1 : degree(base + k); e
 const guide = () => {
   const dr = isDrum(sel), a = S.tr[sel].arp, kn = NOTE[S.key] + (S.minor ? ' minor' : ' major');
   let t = dr ? 'Each white key is a drum. A black key repeats the white key on its left, except the last one.'
-    : steps() ? `${S.key ? 'Transposed: the' : 'The'} C key plays ${NOTE[S.key]}, step 1 of ${kn}. The numbers are the steps of the scale. Black keys pick the chord type, with more in the upper octave. Press the lit one again to turn chords off.`
+    : steps() ? `The numbers are the steps of ${kn}, so the C key plays ${NOTE[S.key]}. Black keys pick the chord type. Press the lit one to turn chords off.`
     : S.chord === 'off' ? `Not transposed: C plays C.${S.nokey ? '' : ` Color on top marks the keys in ${kn}.`}`
-    : S.chord.startsWith('key') ? `Not transposed. Each key plays a chord that fits ${kn}. Striped keys are not in ${kn}, so they play the next chord down.`
+    : S.chord.startsWith('key') ? `Each key plays a chord in ${kn}. Striped keys aren’t in it, so they play the one below.`
     : 'Not transposed. Each key plays the same kind of chord, built on its own note.' + (S.nokey ? '' : ` Color on top marks the keys in ${kn}.`);
   if (!dr && a.mode !== 'off') t += a.mode === 'chord' ? ' The arpeggio repeats the whole chord while you hold it.' : ' The arpeggio plays the notes you hold one by one.';
   $('kmode').hidden = dr; for (const b of $('kmode').children) press(b, +b.dataset.v === +!!S.steps);

@@ -21,7 +21,7 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, e);
     await p.click('#tracks .tr:nth-child(5) .r');
     // chord + arp
     await p.click('#types [data-v=key]'); await p.click('#amode [data-v=steps]'); await p.evaluate(() => { fake(0x90, 60, 90); }); await p.waitForTimeout(1500); await p.screenshot({ path: `/tmp/${name}-chord.png`, fullPage: true }); ok(name + ' arp sounds', (await st()).pk[4] > 0.01); await p.evaluate(() => fake(0x80, 60, 0));
-    await p.click('#amode [data-v=off]'); await p.click('#boat'); s = await S(); ok(name + ' boat toggles chords', s.chord === 'off');
+    await p.click('#amode [data-v=off]'); await p.click('#types [data-v=off]'); s = await S(); ok(name + ' chords off', s.chord === 'off');
     // drums
     await p.click('#tracks .tr:nth-child(4) .num'); ok(name + ' drum keys labelled', (await p.textContent('#kb')).includes('Snare') && (await p.textContent('#kb')).includes('Cowbell'));
     await p.evaluate(() => { fake(0x90, 60, 100); fake(0x99, 38, 100); }); await p.waitForTimeout(60); await p.screenshot({ path: `/tmp/${name}-drum.png`, fullPage: true }); await p.evaluate(() => { fake(0x80, 60, 0); fake(0x89, 38, 0); });
