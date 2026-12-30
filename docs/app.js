@@ -296,14 +296,16 @@ for (const kb of [$('kb'), $('gk')]) { // both keyboards play: the one at the bo
   kb.onpointerup = kb.onpointercancel = e => { ptr.delete(e.pointerId); noteOff('p' + e.pointerId); };
 }
 const PC = 'awsedftgyhujkolp;\'';
+// by where the key sits, not the letter on it, so AZERTY, QWERTZ, Dvorak and non-Latin layouts play the same
+const PCODE = 'A W S E D F T G Y H U J K O L P'.split(' ').map(c => 'Key' + c).concat('Semicolon', 'Quote');
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || !node || /INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'range') return;
   const k = e.key.toLowerCase();
   if ($('mh').open) return;
   if (k === ' ') { e.preventDefault(); if (!e.repeat) post({ t: 'play' }); return; }
-  const i = PC.indexOf(k); if (i >= 0 && k.length === 1) { e.preventDefault(); if (!e.repeat) noteOn('c' + k, keyNote(i), 100); }
+  const i = e.code ? PCODE.indexOf(e.code) : PC.indexOf(k); if (i >= 0) { e.preventDefault(); if (!e.repeat) noteOn('c' + (e.code || k), keyNote(i), 100); }
 });
-addEventListener('keyup', e => { if (e.key === ' ' && node && e.target.tagName === 'BUTTON') e.preventDefault(); noteOff('c' + e.key.toLowerCase()); });
+addEventListener('keyup', e => { if (e.key === ' ' && node && e.target.tagName === 'BUTTON') e.preventDefault(); noteOff('c' + (e.code || e.key.toLowerCase())); });
 const panic = () => { for (const id of [...live.keys()]) noteOff(id); };
 addEventListener('blur', () => { for (const id of [...live.keys()]) if (id[0] !== 'm') noteOff(id); });
 
@@ -311,6 +313,8 @@ addEventListener('blur', () => { for (const id of [...live.keys()]) if (id[0] !=
 let ma;
 const midiMsg = e => {
   const [s, a, b] = e.data, c = s & 15, type = s & 0xf0, id = 'm' + c + '.' + a;
+  // the play and stop buttons on keyboards that have them (MIDI Start, Continue and Stop)
+  if ((s === 0xfa || s === 0xfb) && !st.play || s === 0xfc && st.play) post({ t: 'play' });
   if (s >= 0xf0) return;
   if (type === 0x90 && b) {
     $('midi').classList.add('hit'); clearTimeout(midiMsg.t); midiMsg.t = setTimeout(() => $('midi').classList.remove('hit'), 150);
