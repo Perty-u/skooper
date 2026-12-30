@@ -15,7 +15,7 @@
   <button id="play" class="play" aria-pressed="false"><i></i><span>Play</span></button>
   <div class="grp" role="group" aria-label="Tempo"><button id="tdn" class="sq" aria-label="Slower">−</button><label class="tempo"><input id="bpm" type="number" inputmode="numeric" min="40" max="220" value="120" aria-label="Beats per minute"><span>BPM</span></label><button id="tup" class="sq" aria-label="Faster">+</button><button id="tap" class="b">Tap</button></div>
   <div class="grp" role="group" aria-label="Bars in the loop"><span class="lb">Bars</span><div class="seg" id="bars"></div></div>
-  <div class="grp"><button id="click" class="b tg" aria-pressed="false">Click</button><label class="lb" for="snap">Snap</label><select id="snap"><option value="1">1/16</option><option value="2">1/8</option><option value="0">Off</option></select><button id="undo" class="b" disabled>Undo</button></div>
+  <div class="grp"><button id="click" class="b tg" aria-pressed="false">Click</button><span class="sn"><label for="snap">Snap</label><select id="snap" title="Moves the notes you record onto the beat"><option value="1">1/16</option><option value="2">1/8</option><option value="0">Off</option></select></span><button id="undo" class="b" disabled>Undo</button></div>
   <button id="midi" class="midi"><i></i><span>No MIDI keyboard</span></button>
 </header>
 <div class="body">
