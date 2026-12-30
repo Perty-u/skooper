@@ -29,7 +29,7 @@ class Engine {
     if (P) for (let i = 0; i < NP; i++) this.dv.setInt16((this.drum ? DRUM : SYN) + i * 2, P[i], true);
     if (!this.drum) this.own();
     this.setFx(this.fx);
-    this.quiet = 0; this.settle = 80;
+    this.quiet = 0; this.settle = 80; this.x.frame(); this.x.audio(32); // once right now, or a note that starts with the loop is silent
   }
   /* the engine finishes some voice changes (FM patches) in its screen loop: run that a few times after a change */
   run() { if (this.settle && this.settle-- % 20 === 1) this.x.frame(); if (this.vib) this.wave(); return this.x.audio(32); }
@@ -314,7 +314,7 @@ class Core {
     L.fill(0); R.fill(0);
     for (let o = 0; o < L.length; o += 32) this.block(L, R, o);
     if (++this.n % 8 === 0) {
-      if (this.dirty && this.n % 40 === 0) { this.dirty = false; this.send(); }
+      if (this.dirty && this.n % (this.s.bars > 8 ? 400 : 40) === 0) { this.dirty = false; this.send(); }
       this.post({ t: 'st', pos: this.pos, play: this.play, rec: this.rec, pk: this.t.map(t => { const p = t.pk; t.pk *= 0.8; return p; }), on: [...this.t[this.sel].cnt.keys()] });
     }
   }

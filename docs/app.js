@@ -29,7 +29,7 @@ const fromLoop = l => ({ bpm: l.bpm, bars: 4, spb: l.spb, sw: l.sw, tr: [...l.tr
 const FIRST = D.loops.findIndex(l => l.n === 'Indie electro'); // the loop a new visitor starts with
 // track 5, the one you play, starts empty with the same VOX LEAD as the loop's melody
 const lead = l => { const v = D.sounds.findIndex(s => s[1] === 'VOX LEAD'); return track(v, { P: l.tr.find(t => t && t.v === v)?.P.slice() ?? null }); };
-const fresh = () => { const l = fromLoop(D.loops[FIRST]); return { key: 0, minor: false, nokey: false, chord: 'off', ...l, tr: [...l.tr.map(t => t && track(t.v, t)).slice(0, 4), lead(l)] }; };
+const fresh = () => { const l = fromLoop(D.loops[FIRST]); const k = D.loops[FIRST].k; return { key: k[0], minor: !!k[1], nokey: false, chord: 'off', ...l, tr: [...l.tr.map(t => t && track(t.v, t)).slice(0, 4), lead(l)] }; };
 try { S = JSON.parse(localStorage.getItem(SAVE)); if (!S || S.tr.length !== 5) throw 0; loopOn = S.loop ?? -1; } catch { S = fresh(); loopOn = FIRST; }
 const save = () => { clearTimeout(save.t); save.t = setTimeout(() => { try { localStorage.setItem(SAVE, JSON.stringify({ ...S, loop: loopOn })); } catch {} }, 400); };
 
@@ -40,14 +40,14 @@ let mine = [];
 const num = (x, lo, hi, d) => Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d;
 const cleanSong = o => { // a file can hold anything, so take only what fits
   if (!o || !Array.isArray(o.tr) || o.tr.length !== 5) throw new Error('not a loop');
-  const spb = o.spb === 12 ? 12 : 16, bars = [1, 2, 4, 8].includes(o.bars) ? o.bars : 4;
+  const spb = o.spb === 12 ? 12 : 16, bars = [1, 2, 4, 8].includes(o.bars) || Number.isInteger(o.bars) && o.bars > 8 && o.bars <= 400 ? o.bars : 4; // more than 8: a song from a MIDI file
   return { bpm: Math.round(num(o.bpm, 40, 220, 120)), bars, spb, sw: num(o.sw, 0, 100, 0), key: Math.round(num(o.key, 0, 11, 0)), minor: !!o.minor, nokey: !!o.nokey && !o.steps, steps: !!o.steps, chord: 'off', tr: o.tr.map(t => {
     const v = Math.round(num(t?.v, 0, 999 + D.kits.length, 0)), a = t?.arp || {};
     return {
       v: v < 1000 && v >= D.sounds.length ? 0 : v, mute: !!t?.mute, vol: num(t?.vol, 0, 100, 80),
       P: Array.isArray(t?.P) && t.P.length >= 71 ? t.P.slice(0, 71).map(x => Math.round(num(x, -128, 127, 0))) : null,
       fx: [...Array(8)].map((_, k) => Math.round(num(t?.fx?.[k], k === 1 ? -100 : 0, k === 7 ? 4 : 100, 0))),
-      ev: (Array.isArray(t?.ev) ? t.ev : []).slice(0, 4000).filter(e => Array.isArray(e) && e.length >= 4 && e.every(Number.isFinite) && e[0] >= 0 && e[0] < 8 * spb).map(e => [e[0], Math.round(num(e[1], 0, 127)), Math.round(num(e[2], 1, 127)), num(e[3], 0.05, 8 * spb)]),
+      ev: (Array.isArray(t?.ev) ? t.ev : []).slice(0, 8000).filter(e => Array.isArray(e) && e.length >= 4 && e.every(Number.isFinite) && e[0] >= 0 && e[0] < Math.max(8, bars) * spb).map(e => [e[0], Math.round(num(e[1], 0, 127)), Math.round(num(e[2], 1, 127)), num(e[3], 0.05, 8 * spb)]),
       arp: { mode: MODES.some(m => m[0] === a.mode) ? a.mode : 'off', rate: RATES.some(r => Math.abs(r[0] - a.rate) < 0.01) ? a.rate : 2, oct: [1, 2, 3].includes(a.oct) ? a.oct : 1, hold: !!a.hold }
     };
   }) };
@@ -55,10 +55,11 @@ const cleanSong = o => { // a file can hold anything, so take only what fits
 const cleanName = n => String(n ?? '').replace(/\s+/g, ' ').trim().slice(0, 30) || 'My loop';
 try { for (const l of JSON.parse(localStorage.getItem(MYKEY)) || []) try { mine.push({ id: String(l.id), n: cleanName(l.n), song: cleanSong(l.song) }); } catch {} } catch {}
 const keepMine = list => { try { localStorage.setItem(MYKEY, JSON.stringify(list)); mine = list; myList(); return true; } catch { toast('This browser has no room left to save. Delete a loop first.'); return false; } };
+const playMine = l => { panic(); loopOn = l.id; post({ t: 'load', song: l.song, play: true, mark: true, stop: l.song.bars > 8 }); toast(`${l.n} loaded on all 5 tracks`); };
 const myList = () => {
   $('mine').replaceChildren(...mine.length ? [el('h3', '', 'My loops')] : [], ...mine.map(l => {
     const b = el('button', 'row', l.n); b.append(el('span', 'bp', l.song.bpm)); b.dataset.i = l.id; b.setAttribute('aria-current', l.id === loopOn);
-    b.onclick = () => { panic(); loopOn = l.id; post({ t: 'load', song: l.song, play: true, mark: true }); toast(`${l.n} loaded on all 5 tracks`); };
+    b.onclick = () => playMine(l);
     return b;
   }));
   $('mlh').hidden = !mine.length;
@@ -84,20 +85,58 @@ $('mlf').onsubmit = e => {
   if (l) { loopOn = l.id; $('ml').close(); draw(); showLoop(); save(); toast(was ? `${n} updated` : `${n} saved to your loops`); }
 };
 $('mlx').onclick = () => $('ml').close();
-$('mlo').onclick = () => $('mli').click();
-$('mli').onchange = async e => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  try { if (f.size > 2e6) throw 0; const o = JSON.parse(await f.text()), l = addLoop(freeName(cleanName(o.name)), cleanSong(o.song)); if (l) toast(`${l.n} added to your loops`); } catch { toast('That file isn’t a Skooper loop.'); }
+$('mlo').onclick = $('lopen').onclick = () => $('mli').click();
+/* songs from MIDI files: read here in the browser and kept in My loops. The file goes nowhere */
+let mf;
+const midiSong = (buf, name) => {
+  mf = { ...MidiFile.read(buf), n: cleanName(name.replace(/\.[^.]*$/, '').replace(/_/g, ' ')) };
+  const got = MidiFile.pick(mf), names = mf.parts.map((p, i) => `${p.name || `Part ${i + 1}`} (${MidiFile.sound(p, got.indexOf(i)).toLowerCase()})`);
+  $('mfh').textContent = mf.n; $('mfi').textContent = `${mf.bars} ${mf.bars === 1 ? 'bar' : 'bars'} at ${mf.bpm} BPM, with ${mf.parts.length} ${mf.parts.length === 1 ? 'part' : 'parts'}.${mf.parts.length > 4 ? ' Skooper plays four of them, and picked these:' : ''}`;
+  $('mft').replaceChildren(...got.map((g, i) => {
+    const l = el('label', 'mcr'), s = el('select'), n = el('span', '', `${i + 1} ${NAME[i]}`); n.style.setProperty('--c', COL[i]);
+    s.append(new Option('Nothing', -1), ...names.map((x, k) => [x, k]).filter(([, k]) => mf.parts[k].drum === (i === 3)).map(([x, k]) => new Option(x, k))); s.value = g; l.append(n, s); return l;
+  }));
+  $('mfl').replaceChildren(new Option(`Whole song (${mf.bars} bars)`, 0), ...[4, 8, 16].filter(x => x < mf.bars).map(x => new Option(`${x} bars`, x))); $('mfl').parentNode.hidden = mf.bars < 5;
+  $('mfb').max = mf.bars; $('mfb').value = 1; $('mfl').onchange(); if ($('ml').open) $('ml').close(); $('mf').showModal();
 };
+$('mfl').onchange = () => { $('mfs').hidden = !+$('mfl').value; };
+$('mfx').onclick = () => $('mf').close();
+$('mff').onsubmit = e => {
+  e.preventDefault(); const { spb } = mf, len = +$('mfl').value, from = len ? (num(Math.round(+$('mfb').value), 1, mf.bars, 1) - 1) * spb : 0, end = from + (len || mf.bars) * spb;
+  const cut = p => p.ev.filter(e => e[0] >= from && e[0] < end).map(([p, n, v, d]) => [+(p - from).toFixed(3), n, v, d]), at = [...$('mft').querySelectorAll('select')].map(s => mf.parts[+s.value]);
+  const tr = at.map((p, i) => {
+    if (!p) return track(i === 3 ? 1000 : D.sounds.findIndex(s => s[1] === ['BASS', 'PIANO', 'VOX LEAD'][i]));
+    const n = MidiFile.sound(p, i); let ev = cut(p);
+    if (p.drum) ev = ev.filter(e => e[1] >= 35 && e[1] <= 81).map(e => [e[0], LANES[GM[e[1] - 35]][0], e[2], 0.5]);
+    return track(p.drum ? 1000 + D.kits.indexOf(n) : D.sounds.findIndex(s => s[1] === n), { ev });
+  }), [key, minor] = MidiFile.keyOf(at.filter(p => p).length ? at.filter(p => p) : mf.parts), five = S.tr[4];
+  if (!tr.some(t => t.ev.length)) return toast('There are no notes there. Pick another part or another bar.');
+  const l = addLoop(freeName(mf.n), cleanSong({ bpm: mf.bpm, bars: len || [1, 2, 4, 8].find(x => x >= mf.bars) || mf.bars, spb, sw: 0, key, minor: !!minor, tr: [...tr, { ...five, ev: [] }] }));
+  if (l) { $('mf').close(); playMine(l); showLoop(); }
+};
+$('mli').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (f) openFile(f);
+};
+const openFile = async f => {
+  try { if (f.size > 4e6) throw 0; const buf = await f.arrayBuffer(), h = String.fromCharCode(...new Uint8Array(buf, 0, Math.min(4, buf.byteLength))); if (h === 'MThd' || h === 'RIFF') return midiSong(buf, f.name); const o = JSON.parse(new TextDecoder().decode(buf)), l = addLoop(freeName(cleanName(o.name)), cleanSong(o.song)); if (l) toast(`${l.n} added to your loops`); } catch { toast('That file isn’t a Skooper loop or a MIDI file.'); }
+};
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer?.files[0]; if (f) openFile(f); });
 D.loops.forEach((l, i) => {
   const g = D.groups.find(g => g[1] === i);
   if (g) $('loops').append(el('h3', '', g[0]));
   const b = el('button', 'row', l.n), kn = l.k && NOTE[l.k[0]]; // k: the key, only on loops where it is clear
   if (kn) { const k = el('span', 'ky', kn); k.append(el('i', 'kl', l.k[1] ? ' minor' : ' major'), el('i', 'ks', l.k[1] ? 'm' : '')); b.append(k); }
   b.append(el('span', 'bp', l.bpm)); b.setAttribute('aria-label', `${l.n}, ${kn ? `${kn} ${l.k[1] ? 'minor' : 'major'}, ` : ''}${l.bpm} BPM`); if (kn) b.title = `${kn} ${l.k[1] ? 'minor' : 'major'}`; b.dataset.i = i;
-  b.onclick = () => { loopOn = i; post({ t: 'load', song: fromLoop(l), play: true, mark: true }); toast(`${l.n} loaded on tracks 1 to 4`); };
+  b.onclick = () => { loopOn = i; const k = match ? { key: l.k[0], minor: !!l.k[1], nokey: false } : {}; Object.assign(S, k); post({ t: 'load', song: { ...fromLoop(l), ...k }, play: true, mark: true }); toast(`${l.n} loaded on tracks 1 to 4`); if (match) { rehold(); label(); } };
   $('loops').append(b);
 });
+/* the Match box: Key follows the loop you load */
+const MKEY = 'skooper-match', loopKey = () => { const l = D.loops[loopOn], m = mine.find(l => l.id === loopOn)?.song; return l ? l.k : m && !m.nokey ? [m.key, +m.minor] : null; };
+const keyFits = () => { const k = loopKey(); return !k || !S.nokey && S.key === k[0] && +S.minor === k[1]; };
+let match = true; try { const m = localStorage.getItem(MKEY); match = m === null ? !S.nokey : m === '1'; if (m === null && match && loopKey()) [S.key, S.minor] = [loopKey()[0], !!loopKey()[1]]; } catch {}
+const setMatch = v => { match = v; $('kmatch').checked = v; try { localStorage.setItem(MKEY, v ? '1' : '0'); } catch {} };
+$('kmatch').checked = match;
 const CATS = [...new Set(D.sounds.map(s => s[0])), 'Drum kits'];
 $('cat').append(...CATS.map(c => new Option(c)));
 const inCat = c => c === 'Drum kits' ? D.kits.map((k, i) => [1000 + i, k]) : D.sounds.map((s, i) => [i, s[1], s[0]]).filter(x => x[2] === c);
@@ -133,7 +172,7 @@ const paint = i => {
   if (!w) return;
   cv.width = w * q; cv.height = h * q;
   const c = cv.getContext('2d'); c.scale(q, q);
-  for (let s = 0; s < L; s += 4) { c.fillStyle = s % S.spb ? '#161c1d' : '#364040'; c.fillRect(s / L * w, 0, 1, h); }
+  for (let s = 0, by = S.bars > 8 ? 4 * S.spb : 4; s < L; s += by) { c.fillStyle = s % S.spb ? '#161c1d' : '#364040'; c.fillRect(s / L * w, 0, 1, h); }
   c.fillStyle = COL[i];
   const ev = t.ev.filter(e => e[0] < L), dr = isDrum(i);
   const row = dr ? n => (n < 35 || n > 81 ? 0 : GM[n - 35]) : n => n;
@@ -150,7 +189,8 @@ const paint = i => {
 };
 const draw = () => {
   const L = S.bars * S.spb;
-  $('ruler').replaceChildren(...[...Array(S.bars)].map((_, i) => el('span', '', i + 1)));
+  const every = S.bars > 8 ? [2, 4, 8, 16, 32, 64].find(x => S.bars / x <= 10) : 1; // a long song: not every bar gets a number
+  $('ruler').replaceChildren(...[...Array(Math.ceil(S.bars / every))].map((_, i) => { const e = el('span', '', i * every + 1); e.style.flexGrow = Math.min(every, S.bars - i * every); return e; }));
   R.forEach((r, i) => {
     const t = S.tr[i];
     r.r.classList.toggle('sel', i === sel); r.r.classList.toggle('mu', t.mute); press(r.mute, t.mute);
@@ -158,6 +198,8 @@ const draw = () => {
     paint(i);
   });
   if (document.activeElement !== $('bpm')) $('bpm').value = S.bpm;
+  let far = 0; for (const t of S.tr) for (const e of t.ev) if (e[0] > far) far = e[0]; far = Math.max(S.bars, Math.ceil((far + .05) / S.spb)); // a song longer than 8 bars gets a button of its own
+  const all = $('bars').lastChild; all.hidden = far <= 8; $('bars').parentNode.classList.toggle('long', far > 8); if (far > 8) { all.dataset.v = far; all.textContent = far; all.setAttribute('aria-label', `The whole song, ${far} bars`); }
   for (const b of $('bars').children) press(b, +b.dataset.v === S.bars);
   $('call').disabled = !S.tr.some(t => t.ev.length);
   for (const b of $('loops').querySelectorAll('.row')) b.setAttribute('aria-current', b.dataset.i === String(loopOn));
@@ -200,6 +242,7 @@ const drawFx = () => {
 /* ---------- transport ---------- */
 const seg = (id, list, fn) => $(id).append(...list.map(([v, n, s]) => { const b = two(el('button'), n, s); b.dataset.v = v; b.onclick = () => fn(v); return b; }));
 seg('bars', [1, 2, 4, 8].map(x => [x, x]), v => post({ t: 'bars', v }));
+{ const b = el('button'); b.hidden = true; b.onclick = () => post({ t: 'bars', v: +b.dataset.v }); $('bars').append(b); }
 const bpm = v => { S.bpm = Math.min(220, Math.max(40, Math.round(v) || S.bpm)); $('bpm').value = S.bpm; post({ t: 'bpm', v: S.bpm }); save(); };
 for (const [id, d] of [['tdn', -1], ['tup', 1]]) {
   let h; const b = $(id), end = () => clearTimeout(h);
@@ -224,7 +267,7 @@ $('call').onclick = () => { loopOn = -1; post({ t: 'clearall' }); toast('All 5 t
 let clk = false;
 $('click').onclick = () => { clk = !clk; press($('click'), clk); post({ t: 'click', v: clk }); };
 $('reset').onclick = () => { // back to what a new visitor gets; Undo brings the old song back
-  panic(); S = { ...fresh(), steps: false }; loopOn = FIRST; base = mbase = 48; taps = [];
+  panic(); setMatch(true); S = { ...fresh(), steps: false }; loopOn = FIRST; base = mbase = 48; taps = [];
   if (clk) $('click').click();
   $('snap').value = '1'; post({ t: 'snap', v: 1 });
   post({ t: 'load', song: S, mark: true, stop: true }); select(4); label(); showLoop(); save();
@@ -248,7 +291,12 @@ $('key').onchange = $('scale').onchange = e => {
     if (S.steps) v.steps = S.steps = false;
     if (S.chord.startsWith('key')) v.chord = S.chord = 'off';
   }
-  post({ t: 'set', v }); label(); rehold(); e.target.blur(); draw(); keys(); save();
+  post({ t: 'set', v }); label(); rehold(); e?.target.blur(); draw(); keys(); save();
+  if (match && !keyFits()) setMatch(false); // another key by hand: it no longer matches
+};
+$('kmatch').onchange = e => {
+  const on = e.target.checked, k = loopKey(); setMatch(on); e.target.blur(); if (!on) return;
+  if (k) { $('key').value = k[0]; $('scale').value = k[1]; $('key').onchange(); toast(`Key is ${NOTE[k[0]]} ${k[1] ? 'minor' : 'major'} now and follows the loops`); } else toast('Key follows the next loop you pick');
 };
 const needKey = what => { if (S.nokey) { S.nokey = false; post({ t: 'set', v: { nokey: false } }); toast(`Key is back on, because ${what}`); } };
 const label = (n, q) => {
@@ -260,6 +308,7 @@ const label = (n, q) => {
 const arp = v => { const was = S.tr[sel].arp.mode === 'off'; S.tr[sel].arp = { ...S.tr[sel].arp, ...v }; post({ t: 'arp', i: sel, v }); if (was !== (S.tr[sel].arp.mode === 'off')) rehold(); draw(); keys(); save(); };
 seg('amode', MODES, mode => arp({ mode })); seg('arate', RATES, rate => arp({ rate })); seg('aoct', [[1, '1', '1 oct'], [2, '2', '2 oct'], [3, '3', '3 oct']], oct => arp({ oct: phone.matches && S.tr[sel].arp.oct === oct ? oct % 3 + 1 : oct })); // phones show one octave button, and pressing it moves on
 seg('kmode', [[0, 'Normal keys', 'Normal'], [1, 'Scale steps']], v => { if (v) needKey('Scale steps follow it'); S.steps = !!v; post({ t: 'set', v: { steps: S.steps } }); rehold(); draw(); keys(); save(); });
+{ const b = $('kmode').lastChild; b.replaceChildren('Scale', el('i', '', ' steps')); b.setAttribute('aria-label', 'Scale steps'); }
 $('ahold').onclick = () => arp({ hold: !S.tr[sel].arp.hold });
 
 // what a key plays with the current settings: root note, chord name, and whether an off-scale key moved to the scale
@@ -536,11 +585,12 @@ addEventListener('resize', draw);
 /* the strip that says where the loop is once the tracks have scrolled away: one step per beat */
 const beat = {};
 const strip = () => {
-  const n = S.bars * S.spb / 4, per = S.spb / 4, p = Math.floor((st.play ? st.pos : 0) / 4), now = st.play ? (p < 0 ? p : p % n) : -99, rec = st.rec >= 0;
-  if (beat.n !== n || beat.per !== per) { beat.n = n; beat.per = per; beat.now = undefined; $('ps').replaceChildren(...[...Array(n)].map((_, i) => { const e = el('i', i % per ? '' : 'b1'); if (!(i % per)) e.append(el('span', '', i / per + 1)); return e; })); }
+  const N = S.bars * S.spb / 4, per = S.spb / 4, p = Math.floor((st.play ? st.pos : 0) / 4), at = st.play ? (p < 0 ? p : p % N) : -99, rec = st.rec >= 0;
+  const n = S.bars > 8 ? 4 * per : N, off = S.bars > 8 && at > 0 ? Math.floor(at / n) * n : 0, now = at < 0 ? at : at - off; // a long song shows four bars at a time
+  if (beat.n !== n || beat.per !== per || beat.off !== off) { beat.n = n; beat.per = per; beat.off = off; beat.now = undefined; $('ps').replaceChildren(...[...Array(n)].map((_, i) => { const e = el('i', i % per ? '' : 'b1'); if (!(i % per)) e.append(el('span', '', (off + i) / per + 1)); return e; })); }
   if (beat.now === now && beat.rec === rec && beat.sel === sel) return;
   Object.assign(beat, { now, rec, sel });
-  $('pc').textContent = now === -99 ? '–' : now < 0 ? `in ${-now}` : `${Math.floor(now / per) + 1}.${now % per + 1}`;
+  $('pc').textContent = now === -99 ? '–' : now < 0 ? `in ${-now}` : `${Math.floor((off + now) / per) + 1}.${now % per + 1}`;
   [...$('ps').children].forEach((e, i) => { e.className = (i % per ? '' : 'b1 ') + (i < now ? 'was' : i === now ? 'now' : ''); });
   press($('pp'), st.play); $('pp').setAttribute('aria-label', st.play ? 'Stop' : 'Play');
   $('pb').classList.toggle('rc', rec); press($('pr'), st.rec === sel); $('pr').lastChild.textContent = sel + 1; $('pr').setAttribute('aria-label', `Record track ${sel + 1}`); $('pr').style.setProperty('--c', COL[sel]);

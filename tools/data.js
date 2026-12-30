@@ -22,8 +22,9 @@ const keyOf = tr => {
   const b = tr[0].ev.reduce((a, e) => e[0] < a[0] ? e : a); // the first bass note
   return r[0][2] >= .78 && ((b[1] + tr[0].p[28] + 120) % 12 === r[0][0] || r[0][2] - r[1][2] >= .2) ? r[0].slice(0, 2) : undefined;
 };
+const { genre, shape } = require('./genre'), LV = JSON.parse(fs.readFileSync('tools/levels.json')); // effects to suit the genre
 fs.writeFileSync('docs/data.json', JSON.stringify({
   kits: D.kits.slice(0, 37), sounds: D.sounds.map(s => [s[0], s[1]]), groups: G,
-  loops: D.loops.map((l, i) => ({ n: N[i], k: keyOf(l.tr) || READ[N[i]], bpm: l.bpm, spb: l.tr[0].p[29] / 4, sw: l.g[1], tr: l.tr.map((t, k) => ({ v: k === 3 ? 1000 + t.pos : t.pos, P: t.p, ev: t.ev })) }))
+  loops: D.loops.map((l, i) => ({ n: N[i], k: keyOf(l.tr) || READ[N[i]], bpm: l.bpm, spb: l.tr[0].p[29] / 4, sw: l.g[1], tr: l.tr.map((t, k) => ({ v: k === 3 ? 1000 + t.pos : t.pos, ev: t.ev, ...shape(genre[N[i]][k], t.p, LV[N[i]][k]) })) }))
 }));
 console.log(fs.statSync('docs/data.json').size, D.sounds.findIndex(s => s[1] === 'KALIMBA'));

@@ -40,8 +40,8 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, x ? '' : JSON.s
   const v0 = (await song()).tr[4].vol; const r = await p.locator('#tracks .tr:nth-child(5) input').boundingBox();
   down.set(1, { x: r.x + r.width * .3, y: r.y + r.height / 2 }); await send('touchStart'); down.set(1, { x: r.x + r.width * .4, y: r.y + r.height / 2 }); await send('touchMove'); await wait(50); down.set(1, { x: r.x + r.width * .5, y: r.y + r.height / 2 }); await send('touchMove'); await wait(50); await lift(1);
   const v1 = (await song()).tr[4].vol; ok('volume slider while holding', v1 !== v0 && Math.abs(v1 - 50) < 15, [v0, v1]);
-  await tap(1, '#kmode [data-v="1"]'); ok('Scale steps while holding', (await song()).steps && await on() === '48', await on());
-  down.set(1, await at('#oup')); await send('touchStart'); down.set(1, await at('#types [data-v=M]')); await send('touchMove'); await lift(1); ok('sliding off a button does nothing', await on() === '48', await on());
+  await tap(1, '#kmode [data-v="1"]'); ok('Scale steps while holding', (await song()).steps && await on() === '52', await on());
+  down.set(1, await at('#oup')); await send('touchStart'); down.set(1, await at('#types [data-v=M]')); await send('touchMove'); await lift(1); ok('sliding off a button does nothing', await on() === '52', await on());
   await lift(0); ok('nothing left sounding', await on() === '', await on());
   await b.close(); srv.close();
 })().catch(e => { console.log('FAIL', String(e).slice(0, 400)); process.exit(1); });

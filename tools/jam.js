@@ -14,9 +14,9 @@ const srv = http.createServer((q, r) => { const f = path.join('docs', q.url === 
     const label = n => p.textContent(`.fx:nth-child(${n}) b`);
 
     ok('every slider starts off', await p.evaluate(() => [...document.querySelectorAll('.fx b')].every(e => e.textContent === 'off')));
-    await slide(1, .5); await slide(2, .25); await slide(7, .8); await slide(8, .5); let s = await S(), t = s.tr[4];
+    const was0 = JSON.stringify((await S()).tr.slice(0, 4).map(t => t.fx)); await slide(1, .5); await slide(2, .25); await slide(7, .8); await slide(8, .5); let s = await S(), t = s.tr[4];
     ok('sliders reach the sound', t.fx[0] > 40 && t.fx[0] < 60 && Math.abs(t.fx[1] + 50) < 4 && t.fx[6] > 75 && t.fx[7] === 2, t.fx);
-    ok('and only that track', s.tr.slice(0, 4).every(t => t.fx.every(x => !x))); ok('labels', /^\d+$/.test(await label(1)) && /^low \d+$/.test(await label(2)), [await label(1), await label(2)]);
+    ok('and only that track', JSON.stringify(s.tr.slice(0, 4).map(t => t.fx)) === was0); ok('labels', /^\d+$/.test(await label(1)) && /^low \d+$/.test(await label(2)), [await label(1), await label(2)]);
     await p.click('#tracks .tr:nth-child(4) .num'); ok('drums: glide, drive and chorus off', await p.evaluate(() => [...document.querySelectorAll('.fx input')].map(e => +e.disabled).join('') === '10011000'));
     await slide(7, .6); ok('drum reverb', (await S()).tr[3].fx[6] > 50); await p.click('#tracks .tr:nth-child(5) .num'); ok('sliders follow the track', /^low/.test(await label(2)));
 

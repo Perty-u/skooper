@@ -19,7 +19,7 @@
   <button id="midi" class="midi"><i></i><span>No MIDI keyboard</span></button>
 </header>
 <div class="body">
-  <section class="loops card" aria-labelledby="lh"><div class="lhd"><h2 id="lh">Loops</h2><button id="lsave" class="b">Save</button></div><div id="loops" class="scroll"><div id="mine"></div></div></section>
+  <section class="loops card" aria-labelledby="lh"><div class="lhd"><h2 id="lh">Loops</h2><div class="grp"><button id="lopen" class="b" aria-label="Open a MIDI file or a saved loop">Open</button><button id="lsave" class="b">Save</button></div></div><div id="loops" class="scroll"><div id="mine"></div></div></section>
   <section class="screen" aria-label="Tracks"><div class="top"><div class="ruler" id="ruler"></div><button id="call">Clear all</button></div><div id="tracks"></div></section>
   <section class="voices card" aria-labelledby="vh"><h2 id="vh">Voices</h2><select id="cat" aria-label="Kind of voice"></select><div id="voices" class="scroll"></div></section>
 </div>
@@ -34,7 +34,7 @@
     <div class="ar"><div><span class="lb">Speed</span><div class="seg" id="arate"></div></div><div><span class="lb">Octaves</span><div class="seg" id="aoct"></div></div><button id="ahold" class="b tg" aria-pressed="false">Hold</button></div>
     <p class="note" id="anote"></p></section>
 </div>
-<section class="keys card"><div class="kh"><h2 id="kt">Keys</h2><div class="seg" id="kmode" role="group" aria-label="Keyboard mode"></div><div class="grp" id="ky"><label class="lb" for="key">Key</label><select id="key"></select><select id="scale" aria-label="Scale"><option value="0">major</option><option value="1">minor</option></select></div><div class="grp oct"><span class="lb">Octave</span><button id="odn" class="sq" aria-label="Octave down">−</button><button id="oup" class="sq" aria-label="Octave up">+</button></div></div><div id="kb"></div></section>
+<section class="keys card"><div class="kh"><h2 id="kt">Keys</h2><div class="seg" id="kmode" role="group" aria-label="Keyboard mode"></div><div class="grp" id="ky"><label class="lb" for="key">Key</label><select id="key"></select><select id="scale" aria-label="Scale"><option value="0">major</option><option value="1">minor</option></select><label id="km" title="Key follows the loop you pick"><input type="checkbox" id="kmatch"><span>Match<i> loop</i></span></label></div><div class="grp oct"><span class="lb">Octave</span><button id="odn" class="sq" aria-label="Octave down">−</button><button id="oup" class="sq" aria-label="Octave up">+</button></div></div><div id="kb"></div></section>
 <footer><button id="reset" class="b">Reset to default</button><a id="hl" href="#help">How to use Skooper</a><p>Free software under <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a>. Sounds, loops and boat come from Skoop, built on <a href="https://github.com/isod89/sloop-fm1">SLOOP</a>, <a href="https://github.com/illuminus5/skiff">Skiff</a> and <a href="https://github.com/FicusFicusov/CoralFlower">CoralFlower</a>. <a href="LICENSE.txt">License text</a>. Your song is kept in this browser.</p></footer>
 </div>
 <section id="help" aria-labelledby="hh"><h2 id="hh">How to use Skooper</h2>
@@ -43,7 +43,7 @@
 <li>Press <b>Play</b>. A loop starts on tracks 1 to 4.</li>
 <li>Play along on track 5 with your keyboard, the keys on the screen, or a computer’s letter keys. The small letters on the keys show which is which.</li>
 <li>Pick another loop from <b>Loops</b> whenever you like. On a phone, swipe the row of loops sideways. It replaces tracks 1 to 4 and leaves track 5 alone.</li>
-<li>Each loop shows its key, such as <b>Am</b> for A minor. Set <b>Key</b>, above the keyboard, to the same one. The keys that fit it then get color along the top, and the chords and Scale steps fit the loop. Set <b>Key</b> to Off if you don’t want the colors.</li></ol></div>
+<li>Each loop shows its key, such as <b>Am</b> for A minor. While <b>Match</b> is ticked above the keyboard, <b>Key</b> follows the loop you pick. The keys that fit get color along the top, and the chords and Scale steps fit the loop. Pick another key and the tick goes away. Set <b>Key</b> to Off if you don’t want the colors.</li></ol></div>
 <div><h3>Connect a keyboard</h3><ol>
 <li>Open Skooper in Chrome on a computer or an Android phone. Safari, iPhones and iPads can’t use MIDI keyboards.</li>
 <li>Plug the keyboard in with a USB cable that carries data. The one that came with it is the safest choice, because some cables only charge.</li>
@@ -61,7 +61,7 @@
 <div><h3>Shape the sound</h3><ul>
 <li>Press a track’s sound name to change its sound, or make it a drum kit.</li>
 <li>Drag a track’s slider to set its volume. <b>Mute</b> silences it.</li>
-<li>The eight sliders under the tracks change the track you chose, and all start off. <b>Glide</b> makes each note slide from the last one. <b>Drive</b>, <b>Chorus</b>, <b>Delay</b> and <b>Reverb</b> add more as you go right.</li>
+<li>The eight sliders under the tracks change the track you chose. Each loop comes with some of them turned up on tracks 1 to 4, to suit its style. Your own track 5 starts with all of them off. <b>Glide</b> makes each note slide from the last one. <b>Drive</b>, <b>Chorus</b>, <b>Delay</b> and <b>Reverb</b> add more as you go right.</li>
 <li><b>Filter</b> darkens the sound to the left and thins it to the right. <b>Reso</b> makes the filter sharper, so use the two together. <b>Stutter</b> repeats the start of every beat.</li>
 <li><b>Reset</b> next to the sliders turns them all off for the track you chose.</li>
 <li>Change the speed with <b>−</b> and <b>+</b>, or press <b>Tap</b> a few times in time with the music.</li>
@@ -75,10 +75,15 @@
 <li><b>Steps</b> walks the scale between your lowest and highest finger.</li>
 <li>1/4 is the slowest speed and 1/32 is the fastest. <b>Hold</b> keeps it going after you let go.</li>
 <li>You can change the pattern, speed or octaves while you hold the keys. On a phone, press <b>1 oct</b> to step through 1, 2 and 3 octaves.</li></ul></div>
+<div><h3>Play a song you know</h3><ul>
+<li>Skooper can open MIDI files (.mid). They hold a song’s notes, not its recording, so it plays with Skooper’s sounds.</li>
+<li>Search the web for the song’s name and “MIDI file”, and download it. Then press <b>Open</b> next to the loops and choose the file. On a computer you can also drag it onto the page.</li>
+<li>Skooper picks a part for each of tracks 1 to 4. You can pick others, or load only a few bars to loop.</li>
+<li>The song goes to the top of the loops, under My loops, and stays in this browser. Track 5 is free to play along.</li></ul></div>
 <div><h3>Save your loops</h3><ul>
 <li>Press <b>Save</b> next to the loops and give it a name. It goes to the top of the list, under My loops.</li>
 <li>To keep a copy or send it to someone, press <b>Save</b>, then <b>Download</b> next to the loop.</li>
-<li>To load that file on another device, press <b>Save</b> there, then <b>Open a file</b>.</li></ul></div>
+<li>To load that file on another device, press <b>Open</b> there.</li></ul></div>
 <div><h3>The boat</h3><ul>
 <li>It’s the one from Skoop’s start-up animation. It sails along with you. Your notes set off fireworks, and the sun or the moon crosses the sky once per loop.</li>
 <li>Tap the sky for a firework of your own.</li></ul></div>
@@ -97,7 +102,11 @@
 <form id="mlf"><input id="mln" maxlength="30" autocomplete="off" aria-label="Name" enterkeyhint="done"><button class="b go">Save</button></form>
 <p>It keeps all 5 tracks, their sounds and effects, the speed and the key. It goes to the top of the Loops list in this browser.</p>
 <h3 id="mlh">My loops</h3><div id="mll"></div>
-<div class="grp"><button id="mlo" class="b" type="button">Open a file</button><button id="mlx" class="b" type="button">Close</button></div><input id="mli" type="file" accept=".json,application/json" hidden></dialog>
+<div class="grp"><button id="mlo" class="b" type="button">Open a file</button><button id="mlx" class="b" type="button">Close</button></div><input id="mli" type="file" accept=".mid,.midi,.kar,.json,audio/midi,audio/x-midi,application/json" hidden></dialog>
+<dialog id="mf" aria-labelledby="mfh"><h2 id="mfh"></h2><p id="mfi"></p>
+<form id="mff"><div id="mft"></div><label class="mcr"><span>Length</span><select id="mfl"></select></label><label class="mcr" id="mfs"><span>Start at bar</span><input id="mfb" type="number" inputmode="numeric" min="1" value="1"></label>
+<p>It goes into My loops in this browser. The file isn’t sent anywhere.</p>
+<div class="grp"><button class="b go">Load and play</button><button id="mfx" class="b" type="button">Cancel</button></div></form></dialog>
 <div id="toast" role="status"></div>
-<script src="boat.js"></script><script src="app.js"></script>
+<script src="boat.js"></script><script src="midifile.js"></script><script src="app.js"></script>
 </body></html>
