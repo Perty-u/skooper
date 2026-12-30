@@ -341,6 +341,7 @@ class Core {
       case 'voice': this.quiet(t); t.v = m.v; t.P = null; t.e.voice(m.v, null); this.send(); break;
       case 'vol': t.vol = m.v; break;
       case 'fx': t.fx = t.fx.map((v, k) => k === m.k ? m.v : v); t.e.setFx(t.fx); break;
+      case 'fxoff': this.mark(); t.fx = NOFX; t.e.setFx(t.fx); this.send(); break;
       case 'sync': this.send(); break;
       case 'mute': t.mute = m.v; break;
       case 'arp': {

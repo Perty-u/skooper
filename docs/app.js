@@ -6,7 +6,6 @@ const NOTE = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B�
 const LANES = [[36, 'Kick'], [35, 'Kick 2'], [38, 'Snare'], [39, 'Clap'], [42, 'Hat'], [46, 'Open hat'], [44, 'Pedal hat'], [37, 'Rim'], [40, 'Snare 2'], [43, 'Low tom'], [48, 'High tom'], [49, 'Crash'], [51, 'Ride'], [70, 'Shaker'], [63, 'Conga'], [56, 'Cowbell']];
 const GM = [1, 0, 7, 2, 3, 8, 9, 4, 9, 6, 9, 5, 10, 10, 11, 10, 12, 11, 12, 13, 11, 15, 11, 13, 12, 14, 14, 14, 14, 14, 14, 14, 15, 15, 13, 13, 15, 15, 13, 13, 7, 7, 7, 14, 14, 15, 15];
 const TYPES = [['off', 'Off'], ['key', 'In key'], ['key7', 'In key 7'], ['M', 'Major'], ['m', 'Minor'], ['M7', 'M7'], ['m7', 'm7'], ['M6', 'M6'], ['m6', 'm6'], ['M9', 'M9'], ['m9', 'm9'], ['s2', 'sus2'], ['s4', 'sus4']];
-const FKEY = { M6: 1, M7: 3, M9: 5, s2: 8, s4: 10, m6: 13, m7: 15, m9: 17, M: 20, m: 22, off: 25 }, FROOT = [7, 7, 9, 9, 11, 12, 12, 14, 14, 16, 16, 18];
 const MODES = [['off', 'Off'], ['up', 'Up'], ['down', 'Down'], ['updown', 'Up and down', 'Up/down'], ['random', 'Random'], ['steps', 'Steps between fingers', 'Steps'], ['order', 'As pressed', 'Pressed'], ['chord', 'Whole chord', 'Chord']];
 const RATES = [[4, '1/4'], [2, '1/8'], [4 / 3, '1/8T'], [1, '1/16'], [2 / 3, '1/16T'], [0.5, '1/32']];
 const SAVE = 'skooper-song';
@@ -58,7 +57,7 @@ try { for (const l of JSON.parse(localStorage.getItem(MYKEY)) || []) try { mine.
 const keepMine = list => { try { localStorage.setItem(MYKEY, JSON.stringify(list)); mine = list; myList(); return true; } catch { toast('This browser has no room left to save. Delete a loop first.'); return false; } };
 const myList = () => {
   $('mine').replaceChildren(...mine.length ? [el('h3', '', 'My loops')] : [], ...mine.map(l => {
-    const b = el('button', 'row', l.n); b.append(el('span', '', l.song.bpm)); b.dataset.i = l.id; b.setAttribute('aria-current', l.id === loopOn);
+    const b = el('button', 'row', l.n); b.append(el('span', 'bp', l.song.bpm)); b.dataset.i = l.id; b.setAttribute('aria-current', l.id === loopOn);
     b.onclick = () => { panic(); loopOn = l.id; post({ t: 'load', song: l.song, play: true, mark: true }); toast(`${l.n} loaded on all 5 tracks`); };
     return b;
   }));
@@ -93,7 +92,9 @@ $('mli').onchange = async e => {
 D.loops.forEach((l, i) => {
   const g = D.groups.find(g => g[1] === i);
   if (g) $('loops').append(el('h3', '', g[0]));
-  const b = el('button', 'row', l.n); b.append(el('span', '', l.bpm)); b.dataset.i = i;
+  const b = el('button', 'row', l.n), kn = l.k && NOTE[l.k[0]]; // k: the key, only on loops where it is clear
+  if (kn) { const k = el('span', 'ky', kn); k.append(el('i', 'kl', l.k[1] ? ' minor' : ' major'), el('i', 'ks', l.k[1] ? 'm' : '')); b.append(k); }
+  b.append(el('span', 'bp', l.bpm)); b.setAttribute('aria-label', `${l.n}, ${kn ? `${kn} ${l.k[1] ? 'minor' : 'major'}, ` : ''}${l.bpm} BPM`); if (kn) b.title = `${kn} ${l.k[1] ? 'minor' : 'major'}`; b.dataset.i = i;
   b.onclick = () => { loopOn = i; post({ t: 'load', song: fromLoop(l), play: true, mark: true }); toast(`${l.n} loaded on tracks 1 to 4`); };
   $('loops').append(b);
 });
@@ -164,8 +165,8 @@ const draw = () => {
   $('key').value = S.key; $('scale').value = +S.minor;
   for (const b of $('types').children) press(b, b.dataset.v === S.chord);
   const dr = isDrum(sel), a = S.tr[sel].arp, on = S.chord !== 'off';
-  $('chords').classList.toggle('on', on && !dr); press($('flower'), on); $('chords').classList.toggle('na', dr);
-  $('arp').classList.toggle('na', dr); $('at').textContent = dr ? 'not for drums' : `on track ${sel + 1}`;
+  $('chords').classList.toggle('on', on && !dr); press($('boat'), on); $('chords').classList.toggle('na', dr);
+  $('arp').classList.toggle('na', dr); $('ky').hidden = dr; $('at').textContent = dr ? 'not for drums' : `on track ${sel + 1}`;
   for (const [id, v] of [['amode', a.mode], ['arate', a.rate], ['aoct', a.oct]]) for (const b of $(id).children) press(b, id === 'amode' ? b.dataset.v === v : Math.abs(+b.dataset.v - v) < 0.01);
   press($('ahold'), a.hold);
   $('anote').textContent = dr ? 'This track plays drums. Pick another track for arpeggios and chords.' : a.mode === 'steps' ? 'Hold a low and a high note. It walks the scale between them.' : a.mode === 'off' ? '' : 'Hold a few notes. The pattern follows the loop and records with it.';
@@ -184,13 +185,16 @@ const fxShow = (k, v) => {
 const FR = FX.map(([n, say], k) => {
   const l = el('label', 'fx'), s = el('input'), b = el('b');
   s.type = 'range'; s.min = k === 1 ? -100 : 0; s.max = k === 7 ? 4 : 100; s.value = 0; s.setAttribute('aria-label', say || n);
-  s.oninput = () => { let v = +s.value; if (k === 1 && Math.abs(v) < 6) v = 0; fxShow(k, v); post({ t: 'fx', i: sel, k, v }); };
+  s.oninput = () => { let v = +s.value; if (k === 1 && Math.abs(v) < 6) v = 0; fxShow(k, v); fxAny(); post({ t: 'fx', i: sel, k, v }); };
   s.onchange = () => { s.blur(); post({ t: 'sync' }); };
   l.append(s, el('span', '', n), b); $('fx').append(l); return { l, s, b };
 });
+const fxr = el('button', 'b', 'Reset'); fxr.id = 'fxr'; $('fx').append(fxr);
+fxr.onclick = () => { post({ t: 'fxoff', i: sel }); toast(`Sliders on track ${sel + 1} are off. Undo brings them back.`); };
+const fxAny = () => { fxr.disabled = FR.every(r => !+r.s.value); fxr.setAttribute('aria-label', `Turn off all sliders on track ${sel + 1}`); };
 const drawFx = () => {
   const dr = isDrum(sel), p = S.tr[sel].fx || []; $('fx').style.setProperty('--c', COL[sel]); $('fx').setAttribute('aria-label', `Glide and effects on track ${sel + 1}`);
-  FR.forEach((r, k) => { const no = dr && !!FX[k][2]; r.s.disabled = no; r.l.classList.toggle('na', no); if (!r.s.matches(':active')) r.s.value = p[k] || 0; fxShow(k, no ? 0 : +r.s.value); });
+  FR.forEach((r, k) => { const no = dr && !!FX[k][2]; r.s.disabled = no; r.l.classList.toggle('na', no); if (!r.s.matches(':active')) r.s.value = p[k] || 0; fxShow(k, no ? 0 : +r.s.value); }); fxAny();
 };
 
 /* ---------- transport ---------- */
@@ -224,28 +228,26 @@ $('reset').onclick = () => { // back to what a new visitor gets; Undo brings the
 $('snap').onchange = e => { post({ t: 'snap', v: +e.target.value }); e.target.blur(); };
 
 /* ---------- chords and arpeggio ---------- */
+const boat = Boat($('bc')), still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let lastType = S.chord && S.chord !== 'off' ? S.chord : 'key';
-S.chord = 'off'; // chords always start off; the flower brings back the last type
-const setChord = v => { if (v !== 'off') lastType = v; S.chord = v; post({ t: 'set', v: { chord: v } }); fpress(FKEY[v] ?? 20); label(); rehold(); draw(); keys(); save(); };
+S.chord = 'off'; // chords always start off; the boat brings back the last type
+const setChord = v => { if (v !== 'off') lastType = v; S.chord = v; post({ t: 'set', v: { chord: v } }); if (!still) boat.fish(); label(); rehold(); draw(); keys(); save(); };
 seg('types', TYPES, v => setChord(v));
-$('flower').onclick = () => setChord(S.chord === 'off' ? lastType : 'off');
+$('boat').onclick = () => setChord(S.chord === 'off' ? lastType : 'off');
 $('key').append(...NOTE.map((n, i) => new Option(n, i)));
 $('key').onchange = $('scale').onchange = e => { S.key = +$('key').value; S.minor = $('scale').value === '1'; post({ t: 'set', v: { key: S.key, minor: S.minor } }); rehold(); e.target.blur(); keys(); save(); };
 const label = (n, q) => {
   clearTimeout(label.t); label.t = 0;
   if (n === undefined) {
     $('cn').textContent = S.chord === 'off' ? 'Chords' : TYPES.find(t => t[0] === S.chord)[1];
-    $('cs').textContent = S.chord === 'off' ? 'Tap the flower to turn them on' : 'On. One key plays a chord.';
+    $('cs').textContent = S.chord === 'off' ? 'Tap for chords' : 'One key, one chord';
   } else { $('cn').textContent = NOTE[n % 12] + (q || ''); label.t = setTimeout(() => label(), 1500); }
 };
 const arp = v => { const was = S.tr[sel].arp.mode === 'off'; S.tr[sel].arp = { ...S.tr[sel].arp, ...v }; post({ t: 'arp', i: sel, v }); if (was !== (S.tr[sel].arp.mode === 'off')) rehold(); draw(); keys(); save(); };
 seg('amode', MODES, mode => arp({ mode })); seg('arate', RATES, rate => arp({ rate })); seg('aoct', [[1, '1', '1 oct'], [2, '2', '2 oct'], [3, '3', '3 oct']], oct => arp({ oct }));
-seg('kmode', [[0, 'Normal keys'], [1, 'Scale steps']], v => { S.steps = !!v; post({ t: 'set', v: { steps: S.steps } }); rehold(); draw(); keys(); save(); });
+seg('kmode', [[0, 'Normal keys', 'Normal'], [1, 'Scale steps']], v => { S.steps = !!v; post({ t: 'set', v: { steps: S.steps } }); rehold(); draw(); keys(); save(); });
 $('ahold').onclick = () => arp({ hold: !S.tr[sel].arp.hold });
 
-/* the flower: another copy of the engine, only for its Chords page */
-let F, fq = [];
-const fpress = k => { if (F) { fq.push([k, 1], [k, 0]); fq = fq.slice(-8); } };
 // what a key plays with the current settings: root note, chord name, and whether an off-scale key moved to the scale
 const SUF = { off: '', M: '', m: 'm', M7: 'M7', m7: 'm7', M6: '6', m6: 'm6', M9: 'M9', m9: 'm9', s2: 'sus2', s4: 'sus4' };
 /* Scale steps, as on Skoop's Chords page: C is the root of the chosen key, each white key is the next step of the
@@ -266,24 +268,15 @@ const plays = n => {
   const i = deg(r), up = k => (sc[(i + k) % 7] - sc[i] + 12) % 12, min = up(2) === 3, dim = up(4) === 6;
   return { r, moved: r !== n, min, q: S.chord === 'key' ? (dim ? 'dim' : min ? 'm' : '') : dim ? 'm7♭5' : min ? 'm7' : up(6) === 11 ? 'M7' : '7' };
 };
-const flowerNote = k => {
-  const x = plays(k);
-  if (x.min !== undefined) fpress(FKEY[x.min ? 'm' : 'M']);
-  fpress(FROOT[x.r % 12]); label(x.r, x.q);
-};
-try {
-  const m = await WebAssembly.compile(bytes), im = {};
-  for (const i of WebAssembly.Module.imports(m)) (im[i.module] ??= {})[i.name] = () => 0;
-  const x = (await WebAssembly.instantiate(m, im)).exports;
-  x.init(); x.intro(4400); x.repaint(); x.btn(1, 1); x.frame(); x.btn(1, 0); x.frame(); F = x;
-} catch {}
-const fx = $('fc').getContext('2d'); let ft = 0, still = matchMedia('(prefers-reduced-motion:reduce)').matches, seen = true;
-new IntersectionObserver(e => seen = e[0].isIntersecting).observe($('flower'));
-const flower = t => {
-  if (!F || !seen || t - ft < 40 || (still && !fq.length && ft)) return;
-  F.audio(Math.min(4096, Math.max(32, (t - ft) * 44.1 | 0))); ft = t;
-  const k = fq.shift(); if (k) F.key(k[0], k[1]);
-  F.frame(); fx.putImageData(new ImageData(new Uint8ClampedArray(F.memory.buffer, F.screen(), 230400), 240, 240), 0, -22);
+/* the boat: fireworks for the notes you hear on the chosen track, big ones for the keys you press */
+let bt = 0, seen = true, shot = new Set();
+new IntersectionObserver(e => seen = e[0].isIntersecting).observe($('boat'));
+const fire = (n, big) => { if (!still && seen) boat.note(n, big); };
+const heardNotes = on => { let c = 0; for (const n of on) if (!shot.has(n) && ![...live.values()].some(l => l.n === n) && c++ < 4) fire(n, false); shot = new Set(on); };
+const scene = t => {
+  if (!seen || t - bt < 40 || (still && bt && !boat.stale())) return;
+  const L = S.bars * S.spb; bt = t;
+  boat.draw(t, { play: st.play && st.pos >= 0, x: st.play && st.pos >= 0 ? st.pos % L / L : 0, bars: S.bars, loud: st.pk ? Math.max(...st.pk) : 0, lit: S.chord !== 'off' && !isDrum(sel) }, still);
 };
 
 /* ---------- playing ---------- */
@@ -294,7 +287,8 @@ const noteOn = (id, k, v, i = sel) => { // k: the key pressed (on a drum track, 
   const n = i === sel ? mapped(k) : k;
   if (live.has(id)) noteOff(id);
   live.set(id, { i, n, k, v }); post({ t: 'on', i, id, n, v });
-  if (!isDrum(i)) flowerNote(k);
+  if (!isDrum(i)) { const x = plays(k); label(x.r, x.q); }
+  fire(n, true);
   light();
 };
 // gives the keys being held now their new notes after a setting changes; d moves the ones on the screen by an octave
@@ -313,11 +307,15 @@ const wi = k => { let c = 0; for (let j = 0; j < k; j++) if (!BLACK.includes(j %
 const lane = k => { k = Math.max(0, Math.min(24, k)); return k === 22 ? 15 : wi(BLACK.includes(k % 12) ? k - 1 : k); };
 const keyNote = k => isDrum(sel) ? LANES[lane(k)][0] : base + k;
 let kt = '';
+/* the computer key that plays each key, printed on it. Browsers that tell give the letters of the layout in use */
+let CAPS = [...'AWSEDFTGYHUJKOLP;\''];
+const cap = k => { const e = el('kbd', '', CAPS[k]); e.setAttribute('aria-hidden', true); return CAPS[k] ? [e] : []; };
+navigator.keyboard?.getLayoutMap?.().then(m => { CAPS = PCODE.map((c, i) => m.get(c)?.toUpperCase() || CAPS[i]); kt = ''; keys(); }).catch(() => {});
 const keys = () => {
   const dr = isDrum(sel), id = dr + ',' + base + ',' + sel;
-  $('kt').textContent = dr ? `Drum keys for ${vname(S.tr[sel].v)}` : `Keys for ${vname(S.tr[sel].v)}`;
+  $('kt').textContent = dr ? `Drums: ${vname(S.tr[sel].v)}` : `Keys: ${vname(S.tr[sel].v)}`;
   $('odn').parentNode.style.visibility = dr ? 'hidden' : '';
-  $('kb').className = dr ? 'dr' : ''; for (const x of ['kb', 'gk']) $(x).style.setProperty('--c', COL[sel]);
+  $('kb').className = dr ? 'dr' : ''; $('kb').style.setProperty('--c', COL[sel]);
   guide();
   if (id === kt) { if (!dr) for (const e of $('kb').querySelectorAll('.k')) fill(e, +e.dataset.k); return light(); }
   kt = id;
@@ -326,7 +324,7 @@ const keys = () => {
     for (let k = a; k < b; k++) {
       const bl = BLACK.includes(k % 12), x = wi(k) - wi(a), e = el('div', 'k ' + (bl ? 'bk' : 'w'));
       e.dataset.k = k; e.style.width = (bl ? 66 : 100) / n + '%'; e.style.left = (bl ? x - 0.33 : x) / n * 100 + '%';
-      if (dr) e.textContent = !bl || k === 22 ? LANES[lane(k)][1] : ''; else fill(e, k);
+      if (dr) e.append(...cap(k), !bl || k === 22 ? LANES[lane(k)][1] : ''); else fill(e, k);
       o.append(e);
     }
     return o;
@@ -339,34 +337,23 @@ const keyText = k => {
   if (steps()) return [wi((base + k) % 12) + 1, NOTE[x.r % 12] + x.q, false]; // the step of the scale, then what it plays
   return [NOTE[x.r % 12] + (oc && Number.isInteger(oc) ? oc : ''), x.q, x.moved];
 };
-const fill = (e, k) => { const [a, b, m] = keyText(k); e.replaceChildren(el('span', '', a), el('small', '', b)); e.classList.toggle('mv', m); e.classList.toggle('st', steps()); e.classList.toggle('ty', steps() && BLACK.includes(k % 12) && stepType(base + k) === S.chord); };
+const degree = n => (S.minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11]).indexOf((n - S.key + 120) % 12);
+const fill = (e, k) => { const d = steps() ? -1 : degree(base + k); e.classList.toggle('ik', d >= 0); e.classList.toggle('rt', d === 0); // softly colors the keys that are in the key, its first note a little more
+  const [a, b, m] = keyText(k); e.replaceChildren(...cap(k), el('span', '', a), el('small', '', b)); e.classList.toggle('mv', m); e.classList.toggle('st', steps()); e.classList.toggle('ty', steps() && BLACK.includes(k % 12) && stepType(base + k) === S.chord); };
 const guide = () => {
   const dr = isDrum(sel), a = S.tr[sel].arp, kn = NOTE[S.key] + (S.minor ? ' minor' : ' major');
-  $('gt').textContent = dr ? `What each key plays: ${vname(S.tr[sel].v)} drums` : 'What each key plays';
   let t = dr ? 'Each white key is a drum. A black key repeats the white key on its left, except the last one.'
     : steps() ? `${S.key ? 'Transposed: the' : 'The'} C key plays ${NOTE[S.key]}, step 1 of ${kn}. The numbers are the steps of the scale. Black keys pick the chord type, with more in the upper octave. Press the lit one again to turn chords off.`
-    : S.chord === 'off' ? 'Not transposed: C plays C.'
+    : S.chord === 'off' ? `Not transposed: C plays C. The colored keys are in ${kn}.`
     : S.chord.startsWith('key') ? `Not transposed. Each key plays a chord that fits ${kn}. Striped keys are not in ${kn}, so they play the next chord down.`
-    : 'Not transposed. Each key plays the same kind of chord, built on its own note.';
+    : 'Not transposed. Each key plays the same kind of chord, built on its own note. The colored keys are in ' + kn + '.';
   if (!dr && a.mode !== 'off') t += a.mode === 'chord' ? ' The arpeggio repeats the whole chord while you hold it.' : ' The arpeggio plays the notes you hold one by one.';
   $('kmode').hidden = dr; for (const b of $('kmode').children) press(b, +b.dataset.v === +!!S.steps);
-  $('gp').textContent = t; $('gk').className = dr ? 'dl' : '';
-  if (dr) {
-    const it = k => { const e = el('div', 'd'); e.dataset.k = k; e.append(el('b', '', NOTE[k % 12]), LANES[lane(k)][1]); return e; }, wh = (a, b) => [...Array(b - a)].map((_, i) => a + i).filter(k => !BLACK.includes(k % 12));
-    $('gk').replaceChildren(el('h3', '', 'Lower octave'), ...wh(0, 12).map(it), el('h3', '', 'Upper octave'), ...wh(12, 25).map(it), it(22));
-    return;
-  }
-  $('gk').replaceChildren(...[...Array(12)].map((_, k) => {
-    const bl = BLACK.includes(k), e = el('div', 'k ' + (bl ? 'bk' : 'w'));
-    e.dataset.k = k; e.style.width = (bl ? 76 : 100) / 7 + '%'; e.style.left = (bl ? wi(k) - 0.38 : wi(k)) / 7 * 100 + '%';
-    fill(e, k); return e;
-  }));
+  $('gp').textContent = t;
 };
 const light = () => {
   const on = new Set(lit); for (const l of live.values()) if (l.i === sel) on.add(l.n);
   for (const e of $('kb').querySelectorAll('.k')) { const k = +e.dataset.k; e.classList.toggle('lt', on.has(mapped(keyNote(k))) && !(steps() && BLACK.includes(k % 12)) && !(isDrum(sel) && BLACK.includes(k % 12) && k !== 22)); }
-  const pc = new Set([...live.values()].filter(l => l.i === sel).map(l => isDrum(sel) ? l.n : l.k % 12));
-  for (const e of $('gk').querySelectorAll('[data-k]')) { const k = +e.dataset.k; e.classList.toggle('lt', isDrum(sel) ? on.has(LANES[lane(k)][0]) : pc.has(k)); }
 };
 const oct = d => { // keys held on the screen or the computer move along, and so does an arpeggio that Hold keeps going
   const b = base; base = Math.min(84, Math.max(12, base + d)); keys();
@@ -375,7 +362,8 @@ const oct = d => { // keys held on the screen or the computer move along, and so
 $('odn').onclick = () => oct(-12); $('oup').onclick = () => oct(12);
 const ptr = new Map();
 const vel = (e, k) => { const r = k.getBoundingClientRect(); return Math.round(60 + 60 * Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))); };
-for (const kb of [$('kb'), $('gk')]) { // both keyboards play: the one at the bottom and the guide under the flower
+{
+  const kb = $('kb');
   const under = e => { const k = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-k]'); return k && kb.contains(k) ? k.dataset.k : undefined; };
   const press = (e, k) => { ptr.set(e.pointerId, k); noteOn('p' + e.pointerId, keyNote(+k), vel(e, kb.querySelector(`[data-k="${k}"]`))); };
   kb.onpointerdown = e => { const k = under(e); if (!k) return; e.preventDefault(); kb.setPointerCapture(e.pointerId); press(e, k); };
@@ -386,7 +374,7 @@ for (const kb of [$('kb'), $('gk')]) { // both keyboards play: the one at the bo
   };
   kb.onpointerup = kb.onpointercancel = e => { ptr.delete(e.pointerId); noteOff('p' + e.pointerId); };
 }
-for (const id of ['kb', 'gk']) $(id).oncontextmenu = e => e.preventDefault(); // no long-press menu while a key is held
+$('kb').oncontextmenu = e => e.preventDefault(); // no long-press menu while a key is held
 /* Browsers only turn the first finger into a click. While one finger holds a key, this makes the others work the buttons too. */
 const fing = new Map(); let ghost = {};
 addEventListener('pointerdown', e => {
@@ -509,7 +497,7 @@ const strip = () => {
 new IntersectionObserver(([e]) => $('pb').classList.toggle('on', !e.isIntersecting && e.boundingClientRect.top < 0)).observe(document.querySelector('.top'));
 const tick = t => {
   strip();
-  requestAnimationFrame(tick); flower(t);
+  requestAnimationFrame(tick); scene(t);
   const L = S.bars * S.spb, x = st.play && st.pos >= 0 ? st.pos % L / L : 0;
   R.forEach((r, i) => { r.ph.style.transform = `translateX(${x * r.lane.clientWidth}px)`; r.mi.style.transform = `scaleX(${Math.min(1, st.pk ? st.pk[i] : 0)})`; });
 };
@@ -519,7 +507,7 @@ const heard = m => {
     const ch = m.play !== st.play || m.rec !== st.rec || (m.pos < 0) !== (st.pos < 0);
     const same = m.on.length === lit.size && m.on.every(n => lit.has(n));
     st = m;
-    if (!same) { lit.clear(); m.on.forEach(n => lit.add(n)); light(); }
+    if (!same) { lit.clear(); m.on.forEach(n => lit.add(n)); light(); heardNotes(m.on); }
     if (ch) { press($('play'), m.play); $('play').lastChild.textContent = m.play ? 'Stop' : 'Play'; }
     if (ch || m.pos < 0) R.forEach((r, i) => { const on = m.rec === i; press(r.rec, on); r.r.classList.toggle('rc', on); if (on) m.pos < 0 ? two(r.rec, 'In ' + Math.ceil(-m.pos / 4)) : two(r.rec, 'Stop rec', 'Stop'); else two(r.rec, 'Record', 'Rec'); });
   }
@@ -535,7 +523,7 @@ $('go').onclick = async () => {
     n.port.onmessage = e => heard(e.data);
     const g = ac.createGain(), l = ac.createDynamicsCompressor(); g.gain.value = 0.6; l.threshold.value = -6; l.knee.value = 4; l.ratio.value = 14; l.attack.value = 0.002; l.release.value = 0.12;
     n.connect(g).connect(l).connect(ac.destination);
-    node = n; window.skooper = { get song() { return S; }, get state() { return st; }, midiMsg, ac };
+    node = n; window.skooper = { get song() { return S; }, get state() { return st; }, midiMsg, ac, boat };
     post({ t: 'load', song: S }); post({ t: 'sel', i: sel });
     const lat = () => post({ t: 'lat', v: (ac.baseLatency || 0) + (ac.outputLatency || 0) }); lat(); setInterval(lat, 2000);
     $('start').remove(); midi();

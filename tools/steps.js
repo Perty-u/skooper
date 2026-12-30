@@ -17,16 +17,16 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, e);
     ok(n + ' matches Skoop in G major', got.join() === '55,57,59,60,62,64,66,67,69,71,72,74,76,78,79', got.join());
     await play(49); ok(n + ' black key picks Major', (await p.evaluate(() => skooper.song.chord)) === 'M'); ok(n + ' chord on a step', await play(60) === '67.71.74', await play(60));
     await play(68); ok(n + ' G♯ picks m7', (await p.evaluate(() => skooper.song.chord)) === 'm7'); await play(68); ok(n + ' again turns off', (await p.evaluate(() => skooper.song.chord)) === 'off');
-    // the keyboard under the flower: numbered steps, and it plays
-    const lab = () => p.evaluate(() => [...document.querySelectorAll('#gk .w span')].map(e => e.textContent).join('')); ok(n + ' steps numbered', await lab() === '1234567', await lab());
+    // the keyboard under the boat: numbered steps, and it plays
+    const lab = () => p.evaluate(() => [...document.querySelectorAll('#kb .oc:first-child .w span')].map(e => e.textContent).join('')); ok(n + ' steps numbered', await lab() === '1234567', await lab());
     const press = async sel => { const b = await p.locator(sel).boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height * .85); await p.mouse.down(); await p.waitForTimeout(120); const r = await p.evaluate(() => bigOn().map(x => x % 12).sort((x, y) => x - y).join('.')); await p.mouse.up(); await p.waitForTimeout(80); return r + '/' + await p.evaluate(() => bigOn().length); };
-    await p.locator('#gk').scrollIntoViewIfNeeded(); let g = await press('#gk [data-k="4"]'); ok(n + ' flower keyboard plays step 3', g === '11/0', g);
-    await p.click('#flower'); await p.locator('#gk').scrollIntoViewIfNeeded(); g = await press('#gk [data-k="0"]'); ok(n + ' and chords when on', g.split('.').length > 2 && g.endsWith('/0'), g); await p.click('#flower');
+    await p.locator('#kb').scrollIntoViewIfNeeded(); let g = await press('#kb [data-k="4"]'); ok(n + ' keyboard plays step 3', g === '11/0', g);
+    await p.click('#boat'); await p.locator('#kb').scrollIntoViewIfNeeded(); g = await press('#kb [data-k="0"]'); ok(n + ' and chords when on', g.split('.').length > 2 && g.endsWith('/0'), g); await p.click('#boat');
     await p.click('#types [data-v=key]'); ok(n + ' in-key chord on a step', await play(62) === '69.72.76'); await play(56);
     await p.evaluate(() => fake(0x90, 60, 100)); await p.evaluate(() => scrollTo(0, 1e5)); await p.waitForTimeout(200); await p.screenshot({ path: `/tmp/st-${n}.png` }); await p.evaluate(() => fake(0x80, 60, 0));
     await p.click('#tracks .tr:nth-child(4) .num'); ok(n + ' drums unaffected', await p.evaluate(() => document.querySelector('#kmode').hidden) && await play(49) !== undefined && (await p.evaluate(() => skooper.song.chord)) === 'M7');
-    console.log(n, await p.evaluate(() => ({ side: document.documentElement.scrollWidth - innerWidth, cut: [...document.querySelectorAll('#kb .k,.gh button')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent) })));
-    await p.locator('#gk').scrollIntoViewIfNeeded(); g = await p.evaluate(() => { const e = document.querySelector('#gk [data-k="0"]').getBoundingClientRect(); return [e.x + 9, e.y + 9]; }); await p.mouse.move(...g); await p.mouse.down(); await p.waitForTimeout(60); ok(n + ' drum list plays', await p.evaluate(() => !!document.querySelector('#gk .lt'))); await p.mouse.up();
+    console.log(n, await p.evaluate(() => ({ side: document.documentElement.scrollWidth - innerWidth, cut: [...document.querySelectorAll('#kb .k,.kh button')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent) })));
+    await p.locator('#kb').scrollIntoViewIfNeeded(); g = await p.evaluate(() => { const e = document.querySelector('#kb [data-k="0"]').getBoundingClientRect(); return [e.x + 9, e.y + 9]; }); await p.mouse.move(...g); await p.mouse.down(); await p.waitForTimeout(60); ok(n + ' drum keys play', await p.evaluate(() => !!document.querySelector('#kb .lt'))); await p.mouse.up();
     await p.waitForTimeout(1200); await p.reload(); await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(300); ok(n + ' chords off after reopening', await p.evaluate(() => skooper.song.chord === 'off' && skooper.song.steps === true));
   }));
   await b.close(); srv.close();

@@ -25,24 +25,24 @@
 </div>
 <section id="fx" role="group" aria-label="Glide and effects"></section>
 <div class="two">
-  <section class="chords" id="chords"><button id="flower" aria-pressed="false" aria-label="Chords on or off"><canvas id="fc" width="240" height="136"></canvas><span class="cn"><b id="cn">Chords</b><small id="cs">Tap the flower to turn them on</small></span></button>
-    <div class="cb"><div class="chips" id="types"></div>
-    <div class="grp"><label class="lb" for="key">Key</label><select id="key"></select><select id="scale" aria-label="Scale"><option value="0">major</option><option value="1">minor</option></select></div></div>
-    <div class="gd"><div class="gh"><h2 id="gt">What each key plays</h2><div class="seg" id="kmode" role="group" aria-label="Keyboard mode"></div></div><p id="gp"></p><div id="gk"></div></div></section>
-  <section class="arp card" id="arp"><h2><span class="lg">Arpeggio</span><span class="sm">Arp</span> <small id="at"></small></h2>
+  <section class="chords" id="chords"><button id="boat" aria-pressed="false" aria-label="Chords on or off"><canvas id="bc"></canvas><span class="cn"><b id="cn">Chords</b><small id="cs">Tap for chords</small></span></button>
+    <div class="cb"><div class="chips" id="types"></div></div>
+    <p id="gp"></p></section>
+  <section class="arp card" id="arp"><h2>Arpeggio <small id="at"></small></h2>
     <div class="chips" id="amode"></div>
     <div class="ar"><div><span class="lb">Speed</span><div class="seg" id="arate"></div></div><div><span class="lb">Octaves</span><div class="seg" id="aoct"></div></div><button id="ahold" class="b tg" aria-pressed="false">Hold</button></div>
     <p class="note" id="anote"></p></section>
 </div>
-<section class="keys card"><div class="kh"><h2 id="kt">Keys</h2><div class="grp"><span class="lb">Octave</span><button id="odn" class="sq" aria-label="Octave down">−</button><button id="oup" class="sq" aria-label="Octave up">+</button></div></div><div id="kb"></div></section>
-<footer><button id="reset" class="b">Reset to default</button><a id="hl" href="#help">How to use Skooper</a><p>Free software under <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a>. Sounds, loops and flower come from Skoop, built on <a href="https://github.com/isod89/sloop-fm1">SLOOP</a>, <a href="https://github.com/illuminus5/skiff">Skiff</a> and <a href="https://github.com/FicusFicusov/CoralFlower">CoralFlower</a>. <a href="LICENSE.txt">License text</a>. Your song is kept in this browser.</p></footer>
+<section class="keys card"><div class="kh"><h2 id="kt">Keys</h2><div class="seg" id="kmode" role="group" aria-label="Keyboard mode"></div><div class="grp" id="ky"><label class="lb" for="key">Key</label><select id="key"></select><select id="scale" aria-label="Scale"><option value="0">major</option><option value="1">minor</option></select></div><div class="grp oct"><span class="lb">Octave</span><button id="odn" class="sq" aria-label="Octave down">−</button><button id="oup" class="sq" aria-label="Octave up">+</button></div></div><div id="kb"></div></section>
+<footer><button id="reset" class="b">Reset to default</button><a id="hl" href="#help">How to use Skooper</a><p>Free software under <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a>. Sounds, loops and boat come from Skoop, built on <a href="https://github.com/isod89/sloop-fm1">SLOOP</a>, <a href="https://github.com/illuminus5/skiff">Skiff</a> and <a href="https://github.com/FicusFicusov/CoralFlower">CoralFlower</a>. <a href="LICENSE.txt">License text</a>. Your song is kept in this browser.</p></footer>
 </div>
 <section id="help" aria-labelledby="hh"><h2 id="hh">How to use Skooper</h2>
 <div class="hg">
 <div><h3>Start in a minute</h3><ol>
 <li>Press <b>Play</b>. A loop starts on tracks 1 to 4.</li>
-<li>Play along on track 5 with your keyboard, the keys on the screen, or a computer’s letter keys. A is C, S is D, and so on.</li>
-<li>Pick another loop from <b>Loops</b> whenever you like. It replaces tracks 1 to 4 and leaves track 5 alone.</li></ol></div>
+<li>Play along on track 5 with your keyboard, the keys on the screen, or a computer’s letter keys. The small letters on the keys show which is which.</li>
+<li>Pick another loop from <b>Loops</b> whenever you like. It replaces tracks 1 to 4 and leaves track 5 alone.</li>
+<li>Many loops show their key, such as <b>Am</b> for A minor. Set <b>Key</b>, above the keyboard, to the same one. The keys that fit it are then colored, and the chords and Scale steps fit the loop. A loop without one has no single clear key.</li></ol></div>
 <div><h3>Connect a keyboard</h3><ol>
 <li>Open Skooper in Chrome on a computer or an Android phone. Safari, iPhones and iPads can’t use MIDI keyboards.</li>
 <li>Plug the keyboard in with a USB cable that carries data. The one that came with it is the safest choice, because some cables only charge.</li>
@@ -60,12 +60,14 @@
 <li>Drag a track’s slider to set its volume. <b>Mute</b> silences it.</li>
 <li>The eight sliders under the tracks change the track you chose, and all start off. <b>Glide</b> makes each note slide from the last one. <b>Drive</b>, <b>Chorus</b>, <b>Delay</b> and <b>Reverb</b> add more as you go right.</li>
 <li><b>Filter</b> darkens the sound to the left and thins it to the right. <b>Reso</b> makes the filter sharper, so use the two together. <b>Stutter</b> repeats the start of every beat.</li>
+<li><b>Reset</b> next to the sliders turns them all off for the track you chose.</li>
 <li>Change the speed with <b>−</b> and <b>+</b>, or press <b>Tap</b> a few times in time with the music.</li>
 <li>On a drum track, the names on the keys show which drum each one plays.</li></ul></div>
-<div><h3>Chords and the flower</h3><ul>
-<li>Press the flower to turn chords on. One key then plays a whole chord. Press it again to turn them off.</li>
-<li><b>In key</b> picks chords that fit the key you choose, so it’s the easiest one to start with.</li>
-<li><b>Scale steps</b> numbers the white keys 1 to 7 and keeps them all in the key. The black keys then choose the type of chord.</li></ul></div>
+<div><h3>Chords and the boat</h3><ul>
+<li>Press the boat to turn chords on. One key then plays a whole chord. Press it again to turn them off.</li>
+<li>The boat sails along with you. Every note sets off a firework, and the moon crosses the sky once per loop.</li>
+<li><b>In key</b> picks chords that fit the <b>Key</b> you choose above the keyboard, so it’s the easiest one to start with.</li>
+<li><b>Scale steps</b>, above the keyboard, numbers the white keys 1 to 7 and keeps them all in the key. The black keys then choose the type of chord.</li></ul></div>
 <div><h3>Arpeggios</h3><ul>
 <li>An arpeggio plays the notes you hold one after another. Pick a pattern, such as <b>Up</b> or <b>Random</b>, then hold a few keys.</li>
 <li><b>Steps</b> walks the scale between your lowest and highest finger.</li>
@@ -89,5 +91,5 @@
 <h3 id="mlh">My loops</h3><div id="mll"></div>
 <div class="grp"><button id="mlo" class="b" type="button">Open a file</button><button id="mlx" class="b" type="button">Close</button></div><input id="mli" type="file" accept=".json,application/json" hidden></dialog>
 <div id="toast" role="status"></div>
-<script src="app.js"></script>
+<script src="boat.js"></script><script src="app.js"></script>
 </body></html>

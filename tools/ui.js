@@ -21,7 +21,7 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, e);
     await p.click('#tracks .tr:nth-child(5) .r');
     // chord + arp
     await p.click('#types [data-v=key]'); await p.click('#amode [data-v=steps]'); await p.evaluate(() => { fake(0x90, 60, 90); }); await p.waitForTimeout(1500); await p.screenshot({ path: `/tmp/${name}-chord.png`, fullPage: true }); ok(name + ' arp sounds', (await st()).pk[4] > 0.01); await p.evaluate(() => fake(0x80, 60, 0));
-    await p.click('#amode [data-v=off]'); await p.click('#flower'); s = await S(); ok(name + ' flower toggles chords', s.chord === 'off');
+    await p.click('#amode [data-v=off]'); await p.click('#boat'); s = await S(); ok(name + ' boat toggles chords', s.chord === 'off');
     // drums
     await p.click('#tracks .tr:nth-child(4) .num'); ok(name + ' drum keys labelled', (await p.textContent('#kb')).includes('Snare') && (await p.textContent('#kb')).includes('Cowbell'));
     await p.evaluate(() => { fake(0x90, 60, 100); fake(0x99, 38, 100); }); await p.waitForTimeout(60); await p.screenshot({ path: `/tmp/${name}-drum.png`, fullPage: true }); await p.evaluate(() => { fake(0x80, 60, 0); fake(0x89, 38, 0); });
@@ -32,7 +32,7 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, e);
     await p.click('#call'); await p.waitForTimeout(200); ok(name + ' clear all', await evs() === '0,0,0,0,0' && await p.isDisabled('#call'), await evs()); await p.click('#undo'); await p.waitForTimeout(200); ok(name + ' undo clear all', await evs() === was, was);
     await p.selectOption('#tracks .tr:nth-child(2) .vs', '1005'); await p.waitForTimeout(200); ok(name + ' drum kit on another track', (await S()).tr[1].v === 1005);
     const now = await S(); await p.click('#tracks .tr:nth-child(1) .num'); await p.click('#kmode [data-v="1"]'); await p.click('#types [data-v=m7]'); await p.selectOption('#key', '7'); await p.click('#click'); await p.click('#reset'); await p.waitForTimeout(300); s = await S();
-    ok(name + ' reset', s.bpm === 120 && s.bars === 4 && s.key === 0 && s.chord === 'off' && !s.steps && s.tr[4].v === 114 && !s.tr[4].ev.length && s.tr[0].v === 15 && !s.tr[3].mute && !(await st()).play && await p.textContent('#kt') === 'Keys for VOX LEAD' && (await p.textContent('#loops [aria-current=true]')).includes('Indie electro') && await p.getAttribute('#click', 'aria-pressed') === 'false', JSON.stringify([s.bpm, s.bars, s.key, s.chord, s.steps, s.tr.map(t => t.v), await p.textContent('#kt')]));
+    ok(name + ' reset', s.bpm === 120 && s.bars === 4 && s.key === 0 && s.chord === 'off' && !s.steps && s.tr[4].v === 114 && !s.tr[4].ev.length && s.tr[0].v === 15 && !s.tr[3].mute && !(await st()).play && await p.textContent('#kt') === 'Keys: VOX LEAD' && (await p.textContent('#loops [aria-current=true]')).includes('Indie electro') && await p.getAttribute('#click', 'aria-pressed') === 'false', JSON.stringify([s.bpm, s.bars, s.key, s.chord, s.steps, s.tr.map(t => t.v), await p.textContent('#kt')]));
     await p.screenshot({ path: `/tmp/${name}-reset.png` });
     await p.click('#undo'); await p.waitForTimeout(300); s = await S(); ok(name + ' undo reset', s.bpm === now.bpm && s.steps && s.key === 7 && s.tr.map(t => t.v + '.' + t.ev.length).join() === now.tr.map(t => t.v + '.' + t.ev.length).join());
     await p.click('#kmode [data-v="0"]'); await p.waitForTimeout(500); await p.reload(); await p.waitForSelector('#go:enabled'); ok(name + ' song survives reload', await p.evaluate(() => JSON.parse(localStorage['skooper-song']).tr[1].v === 1005));
