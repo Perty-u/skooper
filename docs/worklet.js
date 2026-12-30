@@ -2,6 +2,11 @@
  * Five copies of the Skoop engine (one per track) and one clock that drives them all.
  * Positions are in 16th-note steps. `pos` counts from PLAY and is negative during the count-in. */
 const SYN = 303056, DRUM = 309488, BPM = 302928, SEL = 303033, NP = 71, KIT = 63, BEND = 1824;
+/* The sliders, 0 to 100 and 0 for off: they add to what the sound has by itself.
+ * Glide, drive, chorus, delay and reverb are the engine's own; filter (-100 to 100), resonance and stutter are done here. */
+const FX = { glide: 0, filter: 1, reso: 2, drive: 3, chorus: 4, delay: 5, reverb: 6, stutter: 7 }, NOFX = [0, 0, 0, 0, 0, 0, 0, 0];
+const SENDS = [['drive', 33], ['chorus', 34], ['delay', 35], ['reverb', 36]], GLIDE = 38, TIMED = 41, DRUM_DELAY = BPM + 64, DRUM_REVERB = BPM + 52;
+const VOICES = 8, V0 = 148, VSIZE = 84, V_ACTIVE = 3, V_PITCH = 24, V_AGE = 80; // the engine's voices, within a track
 const MAJOR = [0, 2, 4, 5, 7, 9, 11], MINOR = [0, 2, 3, 5, 7, 8, 10];
 const CHORDS = { M: [0, 4, 7], m: [0, 3, 7], M6: [0, 4, 7, 9], M7: [0, 4, 7, 11], M9: [0, 4, 7, 11, 14], m6: [0, 3, 7, 9], m7: [0, 3, 7, 10], m9: [0, 3, 7, 10, 14], s2: [0, 2, 7], s4: [0, 5, 7] };
 const mod = (a, n) => ((a % n) + n) % n;
@@ -14,7 +19,7 @@ class Engine {
     this.x.init();
     this.dv = new DataView(this.x.memory.buffer);
     this.dv.setUint8(SEL, 0);
-    this.drum = false; this.quiet = 9999; this.settle = 0;
+    this.drum = false; this.quiet = 9999; this.settle = 0; this.fx = NOFX; this.own();
   }
   voice(id, P) {
     this.off();
@@ -22,15 +27,65 @@ class Engine {
     if (this.drum) this.dv.setInt16(DRUM + KIT * 2, id - 1000, true);
     else { this.dv.setUint8(SEL, 0); this.x.sound(id); }
     if (P) for (let i = 0; i < NP; i++) this.dv.setInt16((this.drum ? DRUM : SYN) + i * 2, P[i], true);
+    if (!this.drum) this.own();
+    this.setFx(this.fx);
     this.quiet = 0; this.settle = 80;
   }
   /* the engine finishes some voice changes (FM patches) in its screen loop: run that a few times after a change */
   run() { if (this.settle && this.settle-- % 20 === 1) this.x.frame(); return this.x.audio(32); }
   bpm(b) { this.dv.setInt16(BPM, b, true); }
+  own() { this.base = [33, 34, 35, 36, GLIDE, TIMED].map(k => this.dv.getInt16(SYN + k * 2, true)); } // what the sound has by itself
+  setFx(fx) {
+    this.fx = fx;
+    const set = (o, v) => this.dv.setInt16(o, v, true), add = (from, v) => Math.round(from + (127 - from) * v / 100);
+    if (this.drum) { set(DRUM_DELAY, add(0, fx[FX.delay])); set(DRUM_REVERB, add(16, fx[FX.reverb])); return; }
+    SENDS.forEach(([n, k], i) => set(SYN + k * 2, add(this.base[i], fx[FX[n]])));
+    const g = fx[FX.glide];
+    set(SYN + GLIDE * 2, g ? Math.max(this.base[4], Math.round(36 + g * 0.6)) : this.base[4]);
+    set(SYN + TIMED * 2, g ? 1 : this.base[5]); // the slide takes the same time for any distance
+  }
+  /* the engine glides each of its voices from that voice's own last note. Start them all from the note played last */
+  slide() {
+    let age = -1, from = 0;
+    for (let i = 0; i < VOICES; i++) { const o = SYN + V0 + i * VSIZE, a = this.dv.getUint32(o + V_AGE, true); if (a > age && this.dv.getInt32(o + V_PITCH, true)) { age = a; from = this.dv.getInt32(o + V_PITCH, true); } }
+    if (from) for (let i = 0; i < VOICES; i++) { const o = SYN + V0 + i * VSIZE; if (!this.dv.getUint8(o + V_ACTIVE)) this.dv.setInt32(o + V_PITCH, from, true); }
+  }
   bend(v) { this.dv.setInt16(SYN + BEND, v, true); }
-  on(n, v) { this.quiet = 0; this.x.trk_note_on(this.drum ? DRUM : SYN, n, v); }
+  on(n, v) { this.quiet = 0; if (!this.drum && this.fx[FX.glide]) this.slide(); this.x.trk_note_on(this.drum ? DRUM : SYN, n, v); }
   noff(n) { if (!this.drum) this.x.trk_note_off(SYN, n); }
   off() { for (let n = 0; n < 128; n++) this.x.trk_note_off(SYN, n); }
+}
+
+/* a track's filter, with resonance: left of the middle takes the top off, right takes the bottom off */
+class Filter {
+  constructor() { this.s = [0, 0, 0, 0]; this.v = 0; this.r = 0; }
+  run(b, v, r) { // b: left and right samples in turn
+    this.v += (v - this.v) * 0.06; this.r += (r - this.r) * 0.06;
+    if (!v && Math.abs(this.v) < 0.5) { this.v = 0; this.s.fill(0); return; }
+    const x = this.v / 100, lp = x < 0, fc = lp ? 18000 * (100 / 18000) ** -x : 20 * 300 ** x, q = this.r / 100;
+    const g = Math.tan(Math.PI * Math.min(fc, 18000) / 44100), k = 1.4 / (1 + q * 11), a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2, out = 1 / (1 + q * 0.6), s = this.s;
+    for (let i = 0; i < b.length; i++) {
+      const c = (i & 1) * 2, y = b[i], v3 = y - s[c + 1], v1 = a1 * s[c] + a2 * v3, v2 = s[c + 1] + a2 * s[c] + a3 * v3;
+      s[c] = 2 * v1 - s[c]; s[c + 1] = 2 * v2 - s[c + 1];
+      b[i] = (lp ? v2 : y - k * v1 - v2) * out;
+    }
+  }
+}
+/* stutter: catches the start of each beat and repeats it until the next one */
+const CUT = [0, 2, 1, 0.5, 0.25]; // the length of the repeat, in steps
+class Stutter {
+  constructor() { this.b = new Float32Array(2 * 40000); this.have = 0; this.len = 0; }
+  run(b, cut, pos, dt) { // pos: in steps, dt: steps per 32 samples
+    if (!cut) { this.have = this.len = 0; return; }
+    const at = Math.round(mod(pos, 4) / dt * 32), len = Math.min(39000, Math.round(CUT[cut] / dt * 32));
+    if (at < 32 || len !== this.len) { this.have = at < 32 ? at : -1; this.len = len; if (at < 32) this.b.fill(0, 0, 2 * at); }
+    if (this.have < 0) return; // switched on in the middle of a beat: wait for the next
+    for (let i = 0; i < 32; i++) {
+      const n = at + i;
+      if (n < len) { this.b[2 * n] = b[2 * i]; this.b[2 * n + 1] = b[2 * i + 1]; }
+      else { const m = n % len, f = Math.min(1, m / 60, (len - m) / 60); b[2 * i] = this.b[2 * m] * f; b[2 * i + 1] = this.b[2 * m + 1] * f; }
+    }
+  }
 }
 
 class Core {
@@ -38,7 +93,7 @@ class Core {
     this.post = post;
     const m = new WebAssembly.Module(bytes);
     this.t = [];
-    for (let i = 0; i < 5; i++) this.t.push({ e: new Engine(m), v: 0, P: null, ev: [], vol: 80, mute: false, arp: { mode: 'off', rate: 2, oct: 1, hold: false }, g: 0, pk: 0, cnt: new Map(), offs: [], keys: new Map(), held: [], down: 0, ai: 0, rec: null });
+    for (let i = 0; i < 5; i++) this.t.push({ e: new Engine(m), v: 0, P: null, ev: [], vol: 80, mute: false, arp: { mode: 'off', rate: 2, oct: 1, hold: false }, g: 0, pk: 0, cnt: new Map(), offs: [], keys: new Map(), held: [], down: 0, ai: 0, rec: null, fx: NOFX, filter: new Filter(), stut: new Stutter(), buf: new Float32Array(64) });
     this.s = { bpm: 120, bars: 4, spb: 16, sw: 0, key: 0, minor: false, chord: 'off' };
     this.play = false; this.pos = 0; this.free = 0; this.rec = -1; this.sel = 0; this.snap = 1; this.click = false;
     this.lat = 0; this.sus = false; this.susKeys = []; this.undo = []; this.clk = null; this.n = 0; this.seed = 1;
@@ -47,7 +102,7 @@ class Core {
 
   /* ---- song state ---- */
   song() {
-    return { ...this.s, tr: this.t.map(t => ({ v: t.v, P: t.P, ev: t.ev.map(e => [e.p, e.n, e.v, e.d]), vol: t.vol, mute: t.mute, arp: { ...t.arp } })) };
+    return { ...this.s, tr: this.t.map(t => ({ v: t.v, P: t.P, ev: t.ev.map(e => [e.p, e.n, e.v, e.d]), vol: t.vol, mute: t.mute, arp: { ...t.arp }, fx: t.fx })) };
   }
   send() { this.post({ t: 'song', song: this.song(), undo: this.undo.length }); }
   mark() { this.undo.push(this.song()); if (this.undo.length > 20) this.undo.shift(); }
@@ -58,8 +113,8 @@ class Core {
     o.tr.forEach((q, i) => {
       if (!q) return;
       const t = this.t[i];
-      this.quiet(t);
-      if (q.v !== t.v || q.P || t.P) { t.v = q.v; t.P = q.P || null; t.e.voice(t.v, t.P); }
+      this.quiet(t); t.fx = NOFX.map((d, k) => q.fx?.[k] ?? d); t.e.fx = t.fx;
+      if (q.v !== t.v || q.P || t.P) { t.v = q.v; t.P = q.P || null; t.e.voice(t.v, t.P); } else t.e.setFx(t.fx);
       t.ev = q.ev.map(e => ({ p: e[0], n: e[1], v: e[2], d: e[3] }));
       this.sort(t);
       if (q.vol !== undefined) t.vol = q.vol;
@@ -231,10 +286,12 @@ class Core {
       const e = t.e, g = t.mute ? 0 : (t.vol / 80) ** 2;
       if (e.quiet < 1500) {
         const p = e.run(), s = new Int32Array(e.x.memory.buffer, p, 64);
+        const y = t.buf; for (let i = 0; i < 64; i++) y[i] = s[i] / 32768;
+        t.filter.run(y, t.fx[FX.filter], t.fx[FX.reso]); t.stut.run(y, t.fx[FX.stutter], playing ? a : f, dt);
         let mx = 0;
         for (let i = 0; i < 32; i++) {
           t.g += (g - t.g) * 0.004;
-          const l = s[2 * i] / 32768, r = s[2 * i + 1] / 32768, m = Math.abs(l) + Math.abs(r);
+          const l = y[2 * i], r = y[2 * i + 1], m = Math.abs(l) + Math.abs(r);
           if (m > mx) mx = m;
           outL[o + i] += l * t.g; outR[o + i] += r * t.g;
         }
@@ -283,6 +340,8 @@ class Core {
       case 'load': if (m.mark) this.mark(); this.rec = -1; if (m.stop && this.play) this.stop(); this.apply(m.song); if (m.play && !this.play) this.go(false); this.send(); break;
       case 'voice': this.quiet(t); t.v = m.v; t.P = null; t.e.voice(m.v, null); this.send(); break;
       case 'vol': t.vol = m.v; break;
+      case 'fx': t.fx = t.fx.map((v, k) => k === m.k ? m.v : v); t.e.setFx(t.fx); break;
+      case 'sync': this.send(); break;
       case 'mute': t.mute = m.v; break;
       case 'arp': {
         const was = t.arp.mode;

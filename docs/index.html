@@ -8,6 +8,7 @@
 <link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="style.css"></head>
 <body>
+<div id="pb"><button id="pp" aria-label="Play" aria-pressed="false"><i></i></button><b id="pc">–</b><div id="ps"></div><button id="pr" aria-label="Record" aria-pressed="false"><i></i><span>5</span></button></div>
 <div id="app">
 <header class="bar">
   <h1>Skooper</h1>
@@ -18,10 +19,11 @@
   <button id="midi" class="midi"><i></i><span>No MIDI keyboard</span></button>
 </header>
 <div class="body">
-  <section class="loops card" aria-labelledby="lh"><h2 id="lh">Loop packs</h2><div id="loops" class="scroll"></div></section>
+  <section class="loops card" aria-labelledby="lh"><div class="lhd"><h2 id="lh">Loops</h2><button id="lsave" class="b">Save</button></div><div id="loops" class="scroll"><div id="mine"></div></div></section>
   <section class="screen" aria-label="Tracks"><div class="top"><div class="ruler" id="ruler"></div><button id="call">Clear all</button></div><div id="tracks"></div></section>
   <section class="voices card" aria-labelledby="vh"><h2 id="vh">Voices</h2><select id="cat" aria-label="Kind of voice"></select><div id="voices" class="scroll"></div></section>
 </div>
+<section id="fx" role="group" aria-label="Glide and effects"></section>
 <div class="two">
   <section class="chords" id="chords"><button id="flower" aria-pressed="false" aria-label="Chords on or off"><canvas id="fc" width="240" height="136"></canvas><span class="cn"><b id="cn">Chords</b><small id="cs">Tap the flower to turn them on</small></span></button>
     <div class="cb"><div class="chips" id="types"></div>
@@ -40,7 +42,7 @@
 <div><h3>Start in a minute</h3><ol>
 <li>Press <b>Play</b>. A loop starts on tracks 1 to 4.</li>
 <li>Play along on track 5 with your keyboard, the keys on the screen, or a computer’s letter keys. A is C, S is D, and so on.</li>
-<li>Pick another loop from <b>Loop packs</b> whenever you like. It replaces tracks 1 to 4 and leaves track 5 alone.</li></ol></div>
+<li>Pick another loop from <b>Loops</b> whenever you like. It replaces tracks 1 to 4 and leaves track 5 alone.</li></ol></div>
 <div><h3>Connect a keyboard</h3><ol>
 <li>Open Skooper in Chrome on a computer or an Android phone. Safari, iPhones and iPads can’t use MIDI keyboards.</li>
 <li>Plug the keyboard in with a USB cable that carries data. The one that came with it is the safest choice, because some cables only charge.</li>
@@ -56,6 +58,8 @@
 <div><h3>Shape the sound</h3><ul>
 <li>Press a track’s sound name to change its sound, or make it a drum kit.</li>
 <li>Drag a track’s slider to set its volume. <b>Mute</b> silences it.</li>
+<li>The eight sliders under the tracks change the track you chose, and all start off. <b>Glide</b> makes each note slide from the last one. <b>Drive</b>, <b>Chorus</b>, <b>Delay</b> and <b>Reverb</b> add more as you go right.</li>
+<li><b>Filter</b> darkens the sound to the left and thins it to the right. <b>Reso</b> makes the filter sharper, so use the two together. <b>Stutter</b> repeats the start of every beat.</li>
 <li>Change the speed with <b>−</b> and <b>+</b>, or press <b>Tap</b> a few times in time with the music.</li>
 <li>On a drum track, the names on the keys show which drum each one plays.</li></ul></div>
 <div><h3>Chords and the flower</h3><ul>
@@ -67,14 +71,23 @@
 <li><b>Steps</b> walks the scale between your lowest and highest finger.</li>
 <li>1/4 is the slowest speed and 1/32 is the fastest. <b>Hold</b> keeps it going after you let go.</li>
 <li>You can change the pattern, speed or octaves while you hold the keys.</li></ul></div>
+<div><h3>Save your loops</h3><ul>
+<li>Press <b>Save</b> next to <b>Loops</b> and give it a name. It goes to the top of the list, under My loops.</li>
+<li>To keep a copy or send it to someone, press <b>Save</b>, then <b>Download</b> next to the loop.</li>
+<li>To load that file on another device, press <b>Save</b> there, then <b>Open a file</b>.</li></ul></div>
 <div><h3>Start over</h3><ul>
 <li><b>Undo</b> takes back the last recording, clear or loop change.</li>
 <li><b>Clear</b> empties one track. <b>Clear all</b> empties all five.</li>
 <li><b>Reset to default</b> puts everything back to how it was the first time.</li>
-<li>Your song is saved in this browser on this device. There is no account, and clearing the browser’s data deletes it.</li></ul></div>
+<li>Your song is saved in this browser on this device. There is no account, and clearing the browser’s data deletes it and your saved loops. Download the ones you want to keep.</li></ul></div>
 </div><a href="#app">Back to the top</a></section>
 <div id="start"><div><h1>Skooper</h1><p>Plug in a keyboard, press Start and allow MIDI. You can also play with touch, a mouse or the computer’s keys.</p><button id="go" disabled>Loading…</button><p id="err" role="alert"></p></div></div>
 <dialog id="mh" aria-labelledby="mhh"><h2 id="mhh"></h2><ul id="mhl"></ul><div class="grp"><button id="mhr" class="b">Try again</button><button id="mhx" class="b">Close</button></div></dialog>
+<dialog id="ml" aria-labelledby="mlt"><h2 id="mlt">Save this loop</h2>
+<form id="mlf"><input id="mln" maxlength="30" autocomplete="off" aria-label="Name" enterkeyhint="done"><button class="b go">Save</button></form>
+<p>It keeps all 5 tracks, their sounds and effects, the speed and the key. It goes to the top of the Loops list in this browser.</p>
+<h3 id="mlh">My loops</h3><div id="mll"></div>
+<div class="grp"><button id="mlo" class="b" type="button">Open a file</button><button id="mlx" class="b" type="button">Close</button></div><input id="mli" type="file" accept=".json,application/json" hidden></dialog>
 <div id="toast" role="status"></div>
 <script src="app.js"></script>
 </body></html>

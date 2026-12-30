@@ -1,0 +1,49 @@
+// Glide and effect sliders, saved loops (list and files) and the loop position strip, on a phone and a computer.
+const { chromium } = require('playwright-core'), http = require('http'), fs = require('fs'), path = require('path');
+const T = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', wasm: 'application/wasm', png: 'image/png' };
+const srv = http.createServer((q, r) => { const f = path.join('docs', q.url === '/' ? 'index.html' : path.basename(q.url)); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': T[f.split('.').pop()] || 'text/plain' }); r.end(fs.readFileSync(f)); }).listen(8090);
+(async () => {
+  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  const one = async (name, o) => {
+    const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', name, n, x ? '' : JSON.stringify(e));
+    const c = await b.newContext({ ...o, acceptDownloads: true }), p = await c.newPage(); p.on('pageerror', e => ok('error', false, e.message));
+    const start = async () => { await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(300); };
+    await p.goto('http://localhost:8090/'); await start();
+    const S = () => p.evaluate(() => JSON.parse(JSON.stringify(skooper.song))), st = () => p.evaluate(() => ({ play: skooper.state.play, rec: skooper.state.rec, pos: skooper.state.pos }));
+    const slide = async (n, f) => { const r = await p.locator(`.fx:nth-child(${n})`).boundingBox(); await p.mouse.click(r.x + r.width * f, r.y + r.height / 2); await p.waitForTimeout(120); };
+    const label = n => p.textContent(`.fx:nth-child(${n}) b`);
+
+    ok('every slider starts off', await p.evaluate(() => [...document.querySelectorAll('.fx b')].every(e => e.textContent === 'off')));
+    await slide(1, .5); await slide(2, .25); await slide(7, .8); await slide(8, .5); let s = await S(), t = s.tr[4];
+    ok('sliders reach the sound', t.fx[0] > 40 && t.fx[0] < 60 && Math.abs(t.fx[1] + 50) < 4 && t.fx[6] > 75 && t.fx[7] === 2, t.fx);
+    ok('and only that track', s.tr.slice(0, 4).every(t => t.fx.every(x => !x))); ok('labels', /^\d+$/.test(await label(1)) && /^low \d+$/.test(await label(2)), [await label(1), await label(2)]);
+    await p.click('#tracks .tr:nth-child(4) .num'); ok('drums: glide, drive and chorus off', await p.evaluate(() => [...document.querySelectorAll('.fx input')].map(e => +e.disabled).join('') === '10011000'));
+    await slide(7, .6); ok('drum reverb', (await S()).tr[3].fx[6] > 50); await p.click('#tracks .tr:nth-child(5) .num'); ok('sliders follow the track', /^low/.test(await label(2)));
+
+    await p.click('#lsave'); await p.fill('#mln', 'Beach <b>jam</b>'); await p.screenshot({ path: `/tmp/jam-${name}-save.png` }); await p.click('#mlf .go'); await p.waitForTimeout(150);
+    ok('saved at the top of the list', (await p.textContent('#mine')).includes('Beach <b>jam</b>') && await p.getAttribute('#mine .row', 'aria-current') === 'true');
+    const kept = (await S()).tr.map(t => [t.v, t.ev.length, t.fx]);
+    await p.click('#call'); await p.click('#loops > .row >> nth=2'); await p.waitForTimeout(200); await p.waitForTimeout(500); await p.reload(); await start();
+    await p.click('#mine .row'); await p.waitForTimeout(250); ok('loads after a reload, all 5 tracks', JSON.stringify((await S()).tr.map(t => [t.v, t.ev.length, t.fx])) === JSON.stringify(kept) && (await st()).play, (await S()).tr.map(t => [t.v, t.ev.length, t.fx]));
+    await p.click('#lsave'); ok('offers the same name to update', await p.inputValue('#mln') === 'Beach <b>jam</b>'); await p.click('#mlf .go'); ok('update keeps one copy', await p.locator('#mine .row').count() === 1);
+    await p.click('#lsave'); const [d] = await Promise.all([p.waitForEvent('download'), p.click('#mll .b:has-text("Download")')]); const f = `/tmp/jam-${name}.json`; await d.saveAs(f); ok('downloads a file', d.suggestedFilename().endsWith('.skooper.json') && JSON.parse(fs.readFileSync(f)).song.tr.length === 5, d.suggestedFilename());
+    await p.click('#mll .b:has-text("Delete")'); ok('delete asks first', await p.locator('#mine .row').count() === 1); await p.click('#mll .b:has-text("Sure?")'); ok('delete', await p.locator('#mine .row').count() === 0);
+    await p.setInputFiles('#mli', f); await p.waitForTimeout(200); ok('opens a file', await p.locator('#mine .row').count() === 1);
+    for (const [n, x] of [['broken', '{'], ['other', '{"song":{"tr":[]}}']]) { fs.writeFileSync(f, x); await p.setInputFiles('#mli', f); await p.waitForTimeout(150); ok(`refuses a ${n} file`, await p.locator('#mine .row').count() === 1 && (await p.textContent('#toast')).includes('isn’t a Skooper loop')); }
+    const wild = { name: 'x', song: { bpm: 1e9, bars: 7, spb: 5, key: 'q', tr: [...Array(5)].map(() => ({ v: 1e6, P: Array(71).fill(1e9), ev: [[1, 2], ['a', 1, 1, 1], [0, 999, 999, 1]], arp: { mode: 'zap', rate: 0, oct: 99 } })) } };
+    fs.writeFileSync(f, JSON.stringify(wild)); await p.setInputFiles('#mli', f); await p.waitForTimeout(150); const w = await p.evaluate(() => JSON.parse(localStorage['skooper-loops'])[0].song); ok('tames odd values', w.bpm === 220 && w.bars === 4 && w.tr[0].v === 1036 && w.tr[0].ev.length === 1 && w.tr[0].arp.mode === 'off', w.tr[0]);
+    await p.click('#mlx');
+
+    const strip = () => p.evaluate(() => document.querySelector('#pb').classList.contains('on')); ok('no strip at the top', !(await strip()));
+    if (!(await st()).play) await p.click('#play');
+    await p.evaluate(() => scrollTo(0, document.querySelector(innerWidth < 760 ? '#chords' : '#help').getBoundingClientRect().top - 44)); await p.waitForTimeout(300); ok('strip shows when scrolled', await strip());
+    const seen = new Set(); let match = true; for (let i = 0; i < 24; i++) { const [pos, c, now] = await p.evaluate(() => [skooper.state.pos % 64, document.querySelector('#pc').textContent, [...document.querySelectorAll('#ps i')].findIndex(e => e.classList.contains('now'))]); seen.add(c); if (pos % 4 > .8 && pos % 4 < 3.2 && now !== Math.floor(pos / 4)) match = false; await p.waitForTimeout(100); }
+    ok('steps beat by beat', seen.size >= 4 && match, [...seen]); ok('one block per beat', await p.locator('#ps i').count() === 16);
+    await p.screenshot({ path: `/tmp/jam-${name}.png` });
+    await p.click('#pr'); await p.waitForTimeout(100); ok('record from the strip', (await st()).rec === 4); await p.click('#pr'); await p.click('#pp'); await p.waitForTimeout(100); ok('stop from the strip', !(await st()).play && await p.textContent('#pc') === '–');
+    await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(300); ok('strip goes away', !(await strip())); ok('no sideways scroll', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await c.close();
+  };
+  await Promise.all([one('phone', { viewport: { width: 393, height: 720 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }), one('desk', { viewport: { width: 1366, height: 650 } })]);
+  await b.close(); srv.close();
+})().catch(e => { console.log('FAIL', String(e).slice(0, 500)); process.exit(1); });

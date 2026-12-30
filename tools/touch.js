@@ -7,7 +7,7 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, x ? '' : JSON.s
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const c = await b.newContext({ viewport: { width: 393, height: 1500 }, hasTouch: true, isMobile: true }), p = await c.newPage(); p.on('pageerror', e => ok('error', false, e.message));
   await p.goto('http://localhost:8091/'); await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(300);
-  await p.addStyleTag({ content: '#app{grid-template-rows:90px 280px 180px!important}' }); // everything in view at once
+  await p.addStyleTag({ content: '#app{grid-template-rows:90px 280px 66px 148px!important}' }); // everything in view at once
   const cdp = await c.newCDPSession(p), down = new Map(), wait = ms => p.waitForTimeout(ms);
   const at = async s => { const r = await p.locator(s).first().boundingBox(); return { x: r.x + r.width / 2, y: r.y + r.height * .8 }; };
   const send = type => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...down].map(([id, q]) => ({ id, ...q })) });

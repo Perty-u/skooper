@@ -35,6 +35,61 @@ try { S = JSON.parse(localStorage.getItem(SAVE)); if (!S || S.tr.length !== 5) t
 const save = () => { clearTimeout(save.t); save.t = setTimeout(() => { try { localStorage.setItem(SAVE, JSON.stringify({ ...S, loop: loopOn })); } catch {} }, 400); };
 
 /* ---------- lists ---------- */
+/* loops you save: kept in this browser, and as files to move or share */
+const MYKEY = 'skooper-loops';
+let mine = [];
+const num = (x, lo, hi, d) => Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d;
+const cleanSong = o => { // a file can hold anything, so take only what fits
+  if (!o || !Array.isArray(o.tr) || o.tr.length !== 5) throw new Error('not a loop');
+  const spb = o.spb === 12 ? 12 : 16, bars = [1, 2, 4, 8].includes(o.bars) ? o.bars : 4;
+  return { bpm: Math.round(num(o.bpm, 40, 220, 120)), bars, spb, sw: num(o.sw, 0, 100, 0), key: Math.round(num(o.key, 0, 11, 0)), minor: !!o.minor, steps: !!o.steps, chord: 'off', tr: o.tr.map(t => {
+    const v = Math.round(num(t?.v, 0, 999 + D.kits.length, 0)), a = t?.arp || {};
+    return {
+      v: v < 1000 && v >= D.sounds.length ? 0 : v, mute: !!t?.mute, vol: num(t?.vol, 0, 100, 80),
+      P: Array.isArray(t?.P) && t.P.length >= 71 ? t.P.slice(0, 71).map(x => Math.round(num(x, -128, 127, 0))) : null,
+      fx: [...Array(8)].map((_, k) => Math.round(num(t?.fx?.[k], k === 1 ? -100 : 0, k === 7 ? 4 : 100, 0))),
+      ev: (Array.isArray(t?.ev) ? t.ev : []).slice(0, 4000).filter(e => Array.isArray(e) && e.length >= 4 && e.every(Number.isFinite) && e[0] >= 0 && e[0] < 8 * spb).map(e => [e[0], Math.round(num(e[1], 0, 127)), Math.round(num(e[2], 1, 127)), num(e[3], 0.05, 8 * spb)]),
+      arp: { mode: MODES.some(m => m[0] === a.mode) ? a.mode : 'off', rate: RATES.some(r => Math.abs(r[0] - a.rate) < 0.01) ? a.rate : 2, oct: [1, 2, 3].includes(a.oct) ? a.oct : 1, hold: !!a.hold }
+    };
+  }) };
+};
+const cleanName = n => String(n ?? '').replace(/\s+/g, ' ').trim().slice(0, 30) || 'My loop';
+try { for (const l of JSON.parse(localStorage.getItem(MYKEY)) || []) try { mine.push({ id: String(l.id), n: cleanName(l.n), song: cleanSong(l.song) }); } catch {} } catch {}
+const keepMine = list => { try { localStorage.setItem(MYKEY, JSON.stringify(list)); mine = list; myList(); return true; } catch { toast('This browser has no room left to save. Delete a loop first.'); return false; } };
+const myList = () => {
+  $('mine').replaceChildren(...mine.length ? [el('h3', '', 'My loops')] : [], ...mine.map(l => {
+    const b = el('button', 'row', l.n); b.append(el('span', '', l.song.bpm)); b.dataset.i = l.id; b.setAttribute('aria-current', l.id === loopOn);
+    b.onclick = () => { panic(); loopOn = l.id; post({ t: 'load', song: l.song, play: true, mark: true }); toast(`${l.n} loaded on all 5 tracks`); };
+    return b;
+  }));
+  $('mlh').hidden = !mine.length;
+  $('mll').replaceChildren(...mine.map(l => {
+    const d = el('div', 'ml'), dl = el('button', 'b', 'Download'), rm = el('button', 'b', 'Delete'); d.append(el('span', '', l.n), dl, rm);
+    dl.setAttribute('aria-label', `Download ${l.n}`);
+    dl.onclick = () => {
+      const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ skooper: 1, name: l.n, song: l.song })], { type: 'application/json' }));
+      a.download = (l.n.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'loop') + '.skooper.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    };
+    rm.onclick = () => { if (rm.dataset.sure) { keepMine(mine.filter(x => x !== l)); return; } rm.dataset.sure = 1; rm.textContent = 'Sure?'; setTimeout(() => { delete rm.dataset.sure; rm.textContent = 'Delete'; }, 2500); };
+    return d;
+  }));
+};
+const freeName = n => { const has = x => mine.some(l => l.n === x); if (!has(n)) return n; let i = 2; while (has(`${n} ${i}`)) i++; return `${n} ${i}`; };
+const addLoop = (n, song) => { // saving under a name that exists replaces that loop
+  const old = mine.find(l => l.n === n), l = { id: old?.id ?? 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), n, song };
+  return keepMine(old ? mine.map(x => x === old ? l : x) : [l, ...mine]) ? l : null;
+};
+$('lsave').onclick = () => { const l = mine.find(l => l.id === loopOn); $('mln').value = l ? l.n : freeName('My loop'); myList(); $('ml').showModal(); };
+$('mlf').onsubmit = e => {
+  e.preventDefault(); const n = cleanName($('mln').value), was = mine.some(l => l.n === n), l = addLoop(n, cleanSong(S));
+  if (l) { loopOn = l.id; $('ml').close(); draw(); showLoop(); save(); toast(was ? `${n} updated` : `${n} saved to your loops`); }
+};
+$('mlx').onclick = () => $('ml').close();
+$('mlo').onclick = () => $('mli').click();
+$('mli').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { if (f.size > 2e6) throw 0; const o = JSON.parse(await f.text()), l = addLoop(freeName(cleanName(o.name)), cleanSong(o.song)); if (l) toast(`${l.n} added to your loops`); } catch { toast('That file isn’t a Skooper loop.'); }
+};
 D.loops.forEach((l, i) => {
   const g = D.groups.find(g => g[1] === i);
   if (g) $('loops').append(el('h3', '', g[0]));
@@ -104,7 +159,8 @@ const draw = () => {
   if (document.activeElement !== $('bpm')) $('bpm').value = S.bpm;
   for (const b of $('bars').children) press(b, +b.dataset.v === S.bars);
   $('call').disabled = !S.tr.some(t => t.ev.length);
-  for (const b of $('loops').querySelectorAll('.row')) b.setAttribute('aria-current', +b.dataset.i === loopOn);
+  for (const b of $('loops').querySelectorAll('.row')) b.setAttribute('aria-current', b.dataset.i === String(loopOn));
+  drawFx();
   $('key').value = S.key; $('scale').value = +S.minor;
   for (const b of $('types').children) press(b, b.dataset.v === S.chord);
   const dr = isDrum(sel), a = S.tr[sel].arp, on = S.chord !== 'off';
@@ -116,6 +172,26 @@ const draw = () => {
   if (!label.t) label();
 };
 const select = i => { const kind = isDrum(sel) + base; sel = i; post({ t: 'sel', i }); $('cat').value = catOf(S.tr[i].v); voiceList(); draw(); keys(); };
+
+/* ---------- glide and effects ---------- */
+// name, what a screen reader says, and which drum tracks lack. In the order the worklet keeps them
+const FX = [['Glide', '', 1], ['Filter', ''], ['Reso', 'Resonance'], ['Drive', '', 1], ['Chorus', '', 1], ['Delay', ''], ['Reverb', ''], ['Stutter', '']], CUTS = ['off', '1/8', '1/16', '1/32', '1/64'];
+const fxShow = (k, v) => {
+  const { l, s, b } = FR[k], t = k === 7 ? CUTS[v] : !v ? 'off' : k !== 1 ? v : v < 0 ? `low ${-v}` : `high ${v}`, x = k === 7 ? v * 25 : v;
+  b.textContent = t; s.setAttribute('aria-valuetext', t); l.classList.toggle('used', !!v);
+  l.style.setProperty('--a', (k === 1 ? Math.min(50, 50 + v / 2) : 0) + '%'); l.style.setProperty('--z', (k === 1 ? Math.max(50, 50 + v / 2) : x) + '%');
+};
+const FR = FX.map(([n, say], k) => {
+  const l = el('label', 'fx'), s = el('input'), b = el('b');
+  s.type = 'range'; s.min = k === 1 ? -100 : 0; s.max = k === 7 ? 4 : 100; s.value = 0; s.setAttribute('aria-label', say || n);
+  s.oninput = () => { let v = +s.value; if (k === 1 && Math.abs(v) < 6) v = 0; fxShow(k, v); post({ t: 'fx', i: sel, k, v }); };
+  s.onchange = () => { s.blur(); post({ t: 'sync' }); };
+  l.append(s, el('span', '', n), b); $('fx').append(l); return { l, s, b };
+});
+const drawFx = () => {
+  const dr = isDrum(sel), p = S.tr[sel].fx || []; $('fx').style.setProperty('--c', COL[sel]); $('fx').setAttribute('aria-label', `Glide and effects on track ${sel + 1}`);
+  FR.forEach((r, k) => { const no = dr && !!FX[k][2]; r.s.disabled = no; r.l.classList.toggle('na', no); if (!r.s.matches(':active')) r.s.value = p[k] || 0; fxShow(k, no ? 0 : +r.s.value); });
+};
 
 /* ---------- transport ---------- */
 const seg = (id, list, fn) => $(id).append(...list.map(([v, n, s]) => { const b = two(el('button'), n, s); b.dataset.v = v; b.onclick = () => fn(v); return b; }));
@@ -130,7 +206,8 @@ for (const [id, d] of [['tdn', -1], ['tup', 1]]) {
 $('bpm').onchange = e => { bpm(+e.target.value); e.target.blur(); };
 let taps = [];
 $('tap').onpointerdown = () => { const n = performance.now(); if (n - taps[taps.length - 1] > 2000) taps = []; taps.push(n); taps = taps.slice(-5); if (taps.length > 1) bpm(60000 * (taps.length - 1) / (n - taps[0])); };
-$('play').onclick = () => post({ t: 'play' });
+$('play').onclick = $('pp').onclick = () => post({ t: 'play' });
+$('pr').onclick = () => post({ t: 'rec', i: sel });
 $('undo').onclick = () => post({ t: 'undo' });
 const showLoop = () => { const r = $('loops').querySelector(`[data-i="${loopOn}"]`); if (r) $('loops').scrollTop += r.getBoundingClientRect().top - $('loops').getBoundingClientRect().top - 34; }; // show the loaded loop in the list
 showLoop();
@@ -334,7 +411,7 @@ const PCODE = 'A W S E D F T G Y H U J K O L P'.split(' ').map(c => 'Key' + c).c
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || !node || /INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'range') return;
   const k = e.key.toLowerCase();
-  if ($('mh').open) return;
+  if (document.querySelector('dialog[open]')) return;
   if (k === ' ') { e.preventDefault(); if (!e.repeat) post({ t: 'play' }); return; }
   const i = e.code ? PCODE.indexOf(e.code) : PC.indexOf(k); if (i >= 0) { e.preventDefault(); if (!e.repeat) noteOn('c' + (e.code || k), keyNote(i), 100); }
 });
@@ -417,7 +494,21 @@ $('mhx').onclick = () => $('mh').close();
 
 /* ---------- start ---------- */
 addEventListener('resize', draw);
+/* the strip that says where the loop is once the tracks have scrolled away: one step per beat */
+const beat = {};
+const strip = () => {
+  const n = S.bars * S.spb / 4, per = S.spb / 4, p = Math.floor((st.play ? st.pos : 0) / 4), now = st.play ? (p < 0 ? p : p % n) : -99, rec = st.rec >= 0;
+  if (beat.n !== n || beat.per !== per) { beat.n = n; beat.per = per; beat.now = undefined; $('ps').replaceChildren(...[...Array(n)].map((_, i) => { const e = el('i', i % per ? '' : 'b1'); if (!(i % per)) e.append(el('span', '', i / per + 1)); return e; })); }
+  if (beat.now === now && beat.rec === rec && beat.sel === sel) return;
+  Object.assign(beat, { now, rec, sel });
+  $('pc').textContent = now === -99 ? '–' : now < 0 ? `in ${-now}` : `${Math.floor(now / per) + 1}.${now % per + 1}`;
+  [...$('ps').children].forEach((e, i) => { e.className = (i % per ? '' : 'b1 ') + (i < now ? 'was' : i === now ? 'now' : ''); });
+  press($('pp'), st.play); $('pp').setAttribute('aria-label', st.play ? 'Stop' : 'Play');
+  $('pb').classList.toggle('rc', rec); press($('pr'), st.rec === sel); $('pr').lastChild.textContent = sel + 1; $('pr').setAttribute('aria-label', `Record track ${sel + 1}`); $('pr').style.setProperty('--c', COL[sel]);
+};
+new IntersectionObserver(([e]) => $('pb').classList.toggle('on', !e.isIntersecting && e.boundingClientRect.top < 0)).observe(document.querySelector('.top'));
 const tick = t => {
+  strip();
   requestAnimationFrame(tick); flower(t);
   const L = S.bars * S.spb, x = st.play && st.pos >= 0 ? st.pos % L / L : 0;
   R.forEach((r, i) => { r.ph.style.transform = `translateX(${x * r.lane.clientWidth}px)`; r.mi.style.transform = `scaleX(${Math.min(1, st.pk ? st.pk[i] : 0)})`; });
@@ -452,6 +543,6 @@ $('go').onclick = async () => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { wake(); ac.resume(); } });
   } catch (e) { $('go').disabled = false; $('go').textContent = 'Try again'; $('err').textContent = 'The sound could not start in this browser. Try an up to date Chrome.'; console.error(e); }
 };
-select(sel); label(); requestAnimationFrame(tick);
+myList(); select(sel); label(); requestAnimationFrame(tick);
 $('go').disabled = false; $('go').textContent = 'Start';
 })();
