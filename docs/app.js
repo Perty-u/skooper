@@ -46,7 +46,7 @@ const CATS = [...new Set(D.sounds.map(s => s[0])), 'Drum kits'];
 $('cat').append(...CATS.map(c => new Option(c)));
 const inCat = c => c === 'Drum kits' ? D.kits.map((k, i) => [1000 + i, k]) : D.sounds.map((s, i) => [i, s[1], s[0]]).filter(x => x[2] === c);
 const catOf = v => v >= 1000 ? 'Drum kits' : D.sounds[v][0];
-const setVoice = (i, v) => { S.tr[i].v = v; post({ t: 'voice', i, v }); select(i); };
+const setVoice = (i, v) => { const dr = isDrum(i); S.tr[i].v = v; post({ t: 'voice', i, v }); select(i); if (!dr) rehold(); };
 const voiceList = () => {
   $('voices').replaceChildren(...inCat($('cat').value).map(([v, n]) => { const b = el('button', 'row', n); b.dataset.v = v; b.onclick = () => setVoice(sel, v); return b; }));
   markVoice();
@@ -149,11 +149,11 @@ $('snap').onchange = e => { post({ t: 'snap', v: +e.target.value }); e.target.bl
 /* ---------- chords and arpeggio ---------- */
 let lastType = S.chord && S.chord !== 'off' ? S.chord : 'key';
 S.chord = 'off'; // chords always start off; the flower brings back the last type
-const setChord = v => { if (v !== 'off') lastType = v; S.chord = v; post({ t: 'set', v: { chord: v } }); fpress(FKEY[v] ?? 20); label(); draw(); keys(); save(); };
+const setChord = v => { if (v !== 'off') lastType = v; S.chord = v; post({ t: 'set', v: { chord: v } }); fpress(FKEY[v] ?? 20); label(); rehold(); draw(); keys(); save(); };
 seg('types', TYPES, v => setChord(v));
 $('flower').onclick = () => setChord(S.chord === 'off' ? lastType : 'off');
 $('key').append(...NOTE.map((n, i) => new Option(n, i)));
-$('key').onchange = $('scale').onchange = e => { S.key = +$('key').value; S.minor = $('scale').value === '1'; post({ t: 'set', v: { key: S.key, minor: S.minor } }); e.target.blur(); keys(); save(); };
+$('key').onchange = $('scale').onchange = e => { S.key = +$('key').value; S.minor = $('scale').value === '1'; post({ t: 'set', v: { key: S.key, minor: S.minor } }); rehold(); e.target.blur(); keys(); save(); };
 const label = (n, q) => {
   clearTimeout(label.t); label.t = 0;
   if (n === undefined) {
@@ -161,9 +161,9 @@ const label = (n, q) => {
     $('cs').textContent = S.chord === 'off' ? 'Tap the flower to turn them on' : 'On. One key plays a chord.';
   } else { $('cn').textContent = NOTE[n % 12] + (q || ''); label.t = setTimeout(() => label(), 1500); }
 };
-const arp = v => { S.tr[sel].arp = { ...S.tr[sel].arp, ...v }; post({ t: 'arp', i: sel, v }); draw(); keys(); save(); };
+const arp = v => { const was = S.tr[sel].arp.mode === 'off'; S.tr[sel].arp = { ...S.tr[sel].arp, ...v }; post({ t: 'arp', i: sel, v }); if (was !== (S.tr[sel].arp.mode === 'off')) rehold(); draw(); keys(); save(); };
 seg('amode', MODES, mode => arp({ mode })); seg('arate', RATES, rate => arp({ rate })); seg('aoct', [[1, '1', '1 oct'], [2, '2', '2 oct'], [3, '3', '3 oct']], oct => arp({ oct }));
-seg('kmode', [[0, 'Normal keys'], [1, 'Scale steps']], v => { panic(); S.steps = !!v; post({ t: 'set', v: { steps: S.steps } }); draw(); keys(); save(); });
+seg('kmode', [[0, 'Normal keys'], [1, 'Scale steps']], v => { S.steps = !!v; post({ t: 'set', v: { steps: S.steps } }); rehold(); draw(); keys(); save(); });
 $('ahold').onclick = () => arp({ hold: !S.tr[sel].arp.hold });
 
 /* the flower: another copy of the engine, only for its Chords page */
@@ -216,9 +216,20 @@ const noteOn = (id, k, v, i = sel) => { // k: the key pressed (on a drum track, 
   if (i === sel && steps() && BLACK.includes(k % 12)) { const c = stepType(k); setChord(S.chord === c ? 'off' : c); return; }
   const n = i === sel ? mapped(k) : k;
   if (live.has(id)) noteOff(id);
-  live.set(id, { i, n, k }); post({ t: 'on', i, id, n, v });
+  live.set(id, { i, n, k, v }); post({ t: 'on', i, id, n, v });
   if (!isDrum(i)) flowerNote(k);
   light();
+};
+// gives the keys being held now their new notes after a setting changes; d moves the ones on the screen by an octave
+const rehold = (d = 0) => {
+  const list = [];
+  if (node && !isDrum(sel)) for (const [id, l] of [...live]) {
+    if (l.i !== sel || (d && id[0] === 'm')) continue;
+    const k = l.k + d; if (steps() && BLACK.includes(k % 12)) { noteOff(id); continue; }
+    const n = mapped(k); live.set(id, { ...l, k, n }); list.push({ id, n, v: l.v });
+  }
+  if (list.length) { post({ t: 'swap', i: sel, list }); light(); }
+  return list.length;
 };
 const noteOff = id => { const l = live.get(id); if (l) { live.delete(id); post({ t: 'off', i: l.i, id }); light(); } };
 const wi = k => { let c = 0; for (let j = 0; j < k; j++) if (!BLACK.includes(j % 12)) c++; return c; };
@@ -280,7 +291,10 @@ const light = () => {
   const pc = new Set([...live.values()].filter(l => l.i === sel).map(l => isDrum(sel) ? l.n : l.k % 12));
   for (const e of $('gk').querySelectorAll('[data-k]')) { const k = +e.dataset.k; e.classList.toggle('lt', isDrum(sel) ? on.has(LANES[lane(k)][0]) : pc.has(k)); }
 };
-const oct = d => { base = Math.min(84, Math.max(12, base + d)); keys(); };
+const oct = d => { // keys held on the screen or the computer move along, and so does an arpeggio that Hold keeps going
+  const b = base; base = Math.min(84, Math.max(12, base + d)); keys();
+  if (base !== b && !rehold(base - b)) post({ t: 'shift', i: sel, d: base - b });
+};
 $('odn').onclick = () => oct(-12); $('oup').onclick = () => oct(12);
 const ptr = new Map();
 const vel = (e, k) => { const r = k.getBoundingClientRect(); return Math.round(60 + 60 * Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))); };
@@ -295,6 +309,25 @@ for (const kb of [$('kb'), $('gk')]) { // both keyboards play: the one at the bo
   };
   kb.onpointerup = kb.onpointercancel = e => { ptr.delete(e.pointerId); noteOff('p' + e.pointerId); };
 }
+for (const id of ['kb', 'gk']) $(id).oncontextmenu = e => e.preventDefault(); // no long-press menu while a key is held
+/* Browsers only turn the first finger into a click. While one finger holds a key, this makes the others work the buttons too. */
+const fing = new Map(); let ghost = {};
+addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch') return;
+  if (e.isPrimary) fing.clear();
+  const multi = fing.size > 0; if (multi) for (const f of fing.values()) f.multi = true;
+  fing.set(e.pointerId, { el: e.target.closest?.('button,select,a,.lane'), multi });
+}, true);
+addEventListener('pointercancel', e => fing.delete(e.pointerId), true);
+addEventListener('pointerup', e => {
+  const f = fing.get(e.pointerId); fing.delete(e.pointerId);
+  if (!f?.multi || !f.el?.isConnected || f.el.disabled || !f.el.contains(document.elementFromPoint(e.clientX, e.clientY))) return;
+  ghost = { el: f.el, t: performance.now() };
+  if (f.el.tagName === 'SELECT') try { f.el.showPicker(); } catch {} else f.el.click();
+}, true);
+addEventListener('click', e => { // the same tap, if this browser made a click after all
+  if (e.isTrusted && e.detail && ghost.el?.contains(e.target) && performance.now() - ghost.t < 500) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 const PC = 'awsedftgyhujkolp;\'';
 // by where the key sits, not the letter on it, so AZERTY, QWERTZ, Dvorak and non-Latin layouts play the same
 const PCODE = 'A W S E D F T G Y H U J K O L P'.split(' ').map(c => 'Key' + c).concat('Semicolon', 'Quote');

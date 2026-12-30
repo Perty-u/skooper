@@ -140,7 +140,7 @@ class Core {
     if (t.arp.mode !== 'off' && !t.e.drum) {
       if (!t.down) { if (t.arp.hold) t.held = []; if (!t.held.length) { t.ai = 0; t.at = undefined; } }
       t.down++;
-      t.keys.set(id, { arp: notes });
+      t.keys.set(id, { arp: notes, v });
       for (const x of notes) if (!t.held.some(h => h.n === x)) t.held.push({ n: x, v });
       return;
     }
@@ -148,6 +148,15 @@ class Core {
     for (const x of notes) { this.start(t, x, v); rec.push(this.take(t, x, v)); }
     t.keys.set(id, { notes, rec });
     if (t.e.drum) rec.forEach(e => { if (e) { e.open = false; e.d = 0.5; } });
+  }
+  // held keys change pitch (another octave, chord or key) without letting go; a running arpeggio carries on in time
+  swap(ti, list) {
+    const t = this.t[ti];
+    if (t.arp.mode === 'off' || t.e.drum) { for (const k of list) this.keyOn(ti, k.id, k.n, k.v); return; }
+    for (const k of list) t.keys.set(k.id, { arp: this.chord(k.n).filter(x => x > 0 && x < 127), v: k.v });
+    const old = new Map(t.held.map(h => [h.n, h.v])), held = new Map();
+    for (const o of t.keys.values()) for (const n of o.arp || []) if (!held.has(n)) held.set(n, { n, v: o.v ?? old.get(n) ?? 100 });
+    t.held = [...held.values()]; t.down = [...t.keys.values()].filter(o => o.arp).length;
   }
   keyOff(ti, id, force) {
     const t = this.t[ti], k = t.keys.get(id);
@@ -255,6 +264,8 @@ class Core {
     const t = this.t[m.i];
     switch (m.t) {
       case 'on': this.keyOn(m.i, m.id, m.n, m.v); break;
+      case 'swap': this.swap(m.i, m.list); break;
+      case 'shift': if (!t.down) t.held = t.held.map(h => ({ n: Math.min(126, Math.max(1, h.n + m.d)), v: h.v })); break;
       case 'off': this.keyOff(m.i, m.id); break;
       case 'sus': this.sus = m.on; if (!m.on) { const k = this.susKeys; this.susKeys = []; k.forEach(([i, id]) => this.keyOff(i, id)); } break;
       case 'bend': t.e.bend(m.v); break;
