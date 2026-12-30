@@ -1,6 +1,6 @@
 # Skooper
 
-A five-track loop maker that runs in the browser, for any MIDI keyboard. It uses the sounds, loop packs and sailboat of Skoop, a custom firmware for the M-VAVE FM-1.
+A five-track loop maker that runs in the browser, for any MIDI keyboard. It uses the sounds and loop packs of Skoop, a custom firmware for the M-VAVE FM-1.
 
 **Play it: https://perty-u.github.io/skooper/**
 

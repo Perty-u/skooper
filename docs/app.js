@@ -233,7 +233,7 @@ S.chord = 'off'; // chords always start off
 const setChord = v => { if (v.startsWith('key')) needKey('In key chords follow it'); S.chord = v; post({ t: 'set', v: { chord: v } }); if (!still) boat.fish(); label(); rehold(); draw(); keys(); save(); };
 seg('types', TYPES, v => setChord(v));
 $('boat').onclick = e => { // a firework where you tap
-  const r = $('boat').getBoundingClientRect(); if (!still) boat.note(60 + Math.random() * 12 | 0, true, e.detail ? e.clientX - r.left : undefined, e.detail ? Math.min(e.clientY - r.top, r.height * .5) : undefined);
+  const r = $('boat').getBoundingClientRect(); if (!still) boat.note(60 + Math.random() * 12 | 0, true, e.detail ? e.clientX - r.left : undefined, e.detail ? Math.min(e.clientY - r.top, r.height * .25) : undefined);
 };
 $('key').append(new Option('Off', 'off'), ...NOTE.map((n, i) => new Option(n, i)));
 $('key').onchange = $('scale').onchange = e => {
