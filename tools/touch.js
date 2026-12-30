@@ -5,9 +5,8 @@ const srv = http.createServer((q, r) => { const f = path.join('docs', q.url === 
 const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, x ? '' : JSON.stringify(e));
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
-  const c = await b.newContext({ viewport: { width: 393, height: 1500 }, hasTouch: true, isMobile: true }), p = await c.newPage(); p.on('pageerror', e => ok('error', false, e.message));
+  const c = await b.newContext({ viewport: { width: 393, height: 720 }, hasTouch: true, isMobile: true }), p = await c.newPage(); p.on('pageerror', e => ok('error', false, e.message));
   await p.goto('http://localhost:8091/'); await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(300);
-  await p.addStyleTag({ content: '#app{grid-template-rows:90px 280px 66px 148px!important}' }); // everything in view at once
   const cdp = await c.newCDPSession(p), down = new Map(), wait = ms => p.waitForTimeout(ms);
   const at = async s => { const r = await p.locator(s).first().boundingBox(); return { x: r.x + r.width / 2, y: r.y + r.height * .8 }; };
   const send = type => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...down].map(([id, q]) => ({ id, ...q })) });
@@ -27,7 +26,7 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, x ? '' : JSON.s
 
   await press(0, '#kb [data-k="0"]'); await press(1, '#kb [data-k="7"]');
   await tap(2, '#amode [data-v=up]'); let g = await over(900); ok('arpeggio starts under two held keys', g === '48,55', g);
-  await tap(2, '#aoct [data-v="2"]'); g = await over(1400); ok('arpeggio octaves with a third finger', g === '48,55,60,67', g);
+  await tap(2, '#aoct [aria-pressed=true]'); g = await over(1400); ok('arpeggio octaves with a third finger', g === '48,55,60,67', g);
   await tap(2, '#arate [data-v="1"]'); ok('arpeggio speed', (await song()).tr[4].arp.rate === 1);
   await tap(2, '#oup'); g = await over(1000); ok('octave moves the arpeggio', g === '60,67,72,79', g);
   await tap(2, '#ahold'); await lift(1); await lift(0); g = await over(900); ok('Hold keeps it going', g === '60,67,72,79', g);

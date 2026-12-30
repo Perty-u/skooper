@@ -47,7 +47,7 @@ const srv = http.createServer((q, r) => { const f = path.join('docs', q.url === 
     await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(300);
     const strip = () => p.evaluate(() => document.querySelector('#pb').classList.contains('on')); ok('no strip at the top', !(await strip()));
     if (!(await st()).play) await p.click('#play');
-    await p.evaluate(() => scrollTo(0, document.querySelector(innerWidth < 760 ? '#chords' : '#help').getBoundingClientRect().top - 44)); await p.waitForTimeout(300); ok('strip shows when scrolled', await strip());
+    await p.evaluate(() => scrollTo(0, document.querySelector('#help').getBoundingClientRect().top - 44)); await p.waitForTimeout(300); ok('strip shows when scrolled', await strip());
     const seen = new Set(); let match = true; for (let i = 0; i < 24; i++) { const [pos, c, now] = await p.evaluate(() => [skooper.state.pos % 64, document.querySelector('#pc').textContent, [...document.querySelectorAll('#ps i')].findIndex(e => e.classList.contains('now'))]); seen.add(c); if (pos % 4 > .8 && pos % 4 < 3.2 && now !== Math.floor(pos / 4)) match = false; await p.waitForTimeout(100); }
     ok('steps beat by beat', seen.size >= 4 && match, [...seen]); ok('one block per beat', await p.locator('#ps i').count() === 16);
     await p.screenshot({ path: `/tmp/jam-${name}.png` });

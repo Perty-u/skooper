@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id), el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
 const COL = ['#5b9bff', '#2ed573', '#ffc52e', '#ff7a3c', '#ff8fa3'], NAME = ['Bass', 'Chords', 'Lead', 'Drums', 'Extra'];
 const NOTE = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'], BLACK = [1, 3, 6, 8, 10];
-const LANES = [[36, 'Kick'], [35, 'Kick 2'], [38, 'Snare'], [39, 'Clap'], [42, 'Hat'], [46, 'Open hat'], [44, 'Pedal hat'], [37, 'Rim'], [40, 'Snare 2'], [43, 'Low tom'], [48, 'High tom'], [49, 'Crash'], [51, 'Ride'], [70, 'Shaker'], [63, 'Conga'], [56, 'Cowbell']];
+const LANES = [[36, 'Kick'], [35, 'Kick 2'], [38, 'Snare'], [39, 'Clap'], [42, 'Hat'], [46, 'Open hat'], [44, 'Pedal hat'], [37, 'Rim'], [40, 'Snare 2'], [43, 'Low tom'], [48, 'High tom'], [49, 'Crash'], [51, 'Ride'], [70, 'Shaker'], [63, 'Conga'], [56, 'Cow\u00adbell']];
 const GM = [1, 0, 7, 2, 3, 8, 9, 4, 9, 6, 9, 5, 10, 10, 11, 10, 12, 11, 12, 13, 11, 15, 11, 13, 12, 14, 14, 14, 14, 14, 14, 14, 15, 15, 13, 13, 15, 15, 13, 13, 7, 7, 7, 14, 14, 15, 15];
 const TYPES = [['off', 'Off'], ['key', 'In key'], ['key7', 'In key 7'], ['M', 'Major'], ['m', 'Minor'], ['M7', 'M7'], ['m7', 'm7'], ['M6', 'M6'], ['m6', 'm6'], ['M9', 'M9'], ['m9', 'm9'], ['s2', 'sus2'], ['s4', 'sus4']];
 const MODES = [['off', 'Off'], ['up', 'Up'], ['down', 'Down'], ['updown', 'Up and down', 'Up/down'], ['random', 'Random'], ['steps', 'Steps between fingers', 'Steps'], ['order', 'As pressed', 'Pressed'], ['chord', 'Whole chord', 'Chord']];
@@ -213,7 +213,10 @@ $('tap').onpointerdown = () => { const n = performance.now(); if (n - taps[taps.
 $('play').onclick = $('pp').onclick = () => post({ t: 'play' });
 $('pr').onclick = () => post({ t: 'rec', i: sel });
 $('undo').onclick = () => post({ t: 'undo' });
-const showLoop = () => { const r = $('loops').querySelector(`[data-i="${loopOn}"]`); if (r) $('loops').scrollTop += r.getBoundingClientRect().top - $('loops').getBoundingClientRect().top - 34; }; // show the loaded loop in the list
+const phone = matchMedia('(max-width:760px)'), topRow = document.querySelector('.top');
+const seat = () => (phone.matches ? $('lsave').parentNode : topRow).append($('call')); // Clear all sits with the loops on phones
+seat(); phone.onchange = () => { seat(); showLoop(); };
+const showLoop = () => { const r = $('loops').querySelector(`[data-i="${loopOn}"]`); if (r) { const a = r.getBoundingClientRect(), b = $('loops').getBoundingClientRect(); if (phone.matches) $('loops').scrollLeft += a.left - b.left - 40; else $('loops').scrollTop += a.top - b.top - 34; } }; // show the loaded loop in the list
 showLoop();
 $('call').onclick = () => { loopOn = -1; post({ t: 'clearall' }); toast('All 5 tracks cleared. Undo brings them back.'); };
 let clk = false;
@@ -253,7 +256,7 @@ const label = (n, q) => {
   } else { $('cn').textContent = NOTE[n % 12] + (q || ''); label.t = setTimeout(() => label(), 1500); }
 };
 const arp = v => { const was = S.tr[sel].arp.mode === 'off'; S.tr[sel].arp = { ...S.tr[sel].arp, ...v }; post({ t: 'arp', i: sel, v }); if (was !== (S.tr[sel].arp.mode === 'off')) rehold(); draw(); keys(); save(); };
-seg('amode', MODES, mode => arp({ mode })); seg('arate', RATES, rate => arp({ rate })); seg('aoct', [[1, '1', '1 oct'], [2, '2', '2 oct'], [3, '3', '3 oct']], oct => arp({ oct }));
+seg('amode', MODES, mode => arp({ mode })); seg('arate', RATES, rate => arp({ rate })); seg('aoct', [[1, '1', '1 oct'], [2, '2', '2 oct'], [3, '3', '3 oct']], oct => arp({ oct: phone.matches && S.tr[sel].arp.oct === oct ? oct % 3 + 1 : oct })); // phones show one octave button, and pressing it moves on
 seg('kmode', [[0, 'Normal keys', 'Normal'], [1, 'Scale steps']], v => { if (v) needKey('Scale steps follow it'); S.steps = !!v; post({ t: 'set', v: { steps: S.steps } }); rehold(); draw(); keys(); save(); });
 $('ahold').onclick = () => arp({ hold: !S.tr[sel].arp.hold });
 
@@ -503,7 +506,7 @@ const strip = () => {
   press($('pp'), st.play); $('pp').setAttribute('aria-label', st.play ? 'Stop' : 'Play');
   $('pb').classList.toggle('rc', rec); press($('pr'), st.rec === sel); $('pr').lastChild.textContent = sel + 1; $('pr').setAttribute('aria-label', `Record track ${sel + 1}`); $('pr').style.setProperty('--c', COL[sel]);
 };
-new IntersectionObserver(([e]) => $('pb').classList.toggle('on', !e.isIntersecting && e.boundingClientRect.top < 0)).observe(document.querySelector('.top'));
+new IntersectionObserver(([e]) => $('pb').classList.toggle('on', !e.isIntersecting && e.boundingClientRect.top < 0)).observe(document.querySelector('.screen'));
 const tick = t => {
   strip();
   requestAnimationFrame(tick); scene(t);
