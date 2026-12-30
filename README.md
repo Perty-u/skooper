@@ -1,6 +1,6 @@
 # Skooper
 
-A five-track loop maker that runs in the browser, for any MIDI keyboard. It uses the sounds and loop packs of Skoop, a custom firmware for the M-VAVE FM-1.
+A five-track loop maker that runs in the browser, for any MIDI keyboard. It uses the sounds, loop packs and sailboat of Skoop, a custom firmware for the M-VAVE FM-1.
 
 **Play it: https://perty-u.github.io/skooper/**
 
@@ -14,7 +14,7 @@ Use Chrome or Edge on a computer or an Android phone. Plug the keyboard in by US
 
 ## Files
 
-- `docs/` is the site. `worklet.js` holds the looper, `app.js` the page, `boat.js` the lake scene, `engine.wasm` the sound engine and `data.json` the loop packs and voice names. There is no build step.
+- `docs/` is the site. `worklet.js` holds the looper, `app.js` the page, `boat.js` the boat scene, `engine.wasm` the sound engine and `data.json` the loop packs and voice names. There is no build step.
 - `tools/` holds the scripts that made `engine.wasm` and `data.json` from the browser version of Skoop (`patch.js`, `extract.js`, `data.js`; they expect that file in `/tmp/ref`), and the tests (`test.js`, `ui.js`, `steps.js`, `sizes.js` for phones, `desk.js` for computers, `midi.js` for the MIDI button, `touch.js` for several fingers at once, `jam.js` for effects, saved loops, the position strip, loop keys, the keyboard and the boat; run them from the repo root). `icon.js` draws the page icons from Skoop's start-up animation. `loops.json` is the output of `extract.js`, which the tests and `data.js` read.
 
 ## License and credits

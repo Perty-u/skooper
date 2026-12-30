@@ -214,7 +214,9 @@ $('play').onclick = $('pp').onclick = () => post({ t: 'play' });
 $('pr').onclick = () => post({ t: 'rec', i: sel });
 $('undo').onclick = () => post({ t: 'undo' });
 const phone = matchMedia('(max-width:760px)'), topRow = document.querySelector('.top');
-const seat = () => (phone.matches ? $('lsave').parentNode : topRow).append($('call')); // Clear all sits with the loops on phones
+const seat = () => { // on phones Clear all sits with the loops, and the boat rides on the piano keys
+  (phone.matches ? $('lsave').parentNode : topRow).append($('call')); (phone.matches ? $('kb') : $('chords')).before($('boat'));
+};
 seat(); phone.onchange = () => { seat(); showLoop(); };
 const showLoop = () => { const r = $('loops').querySelector(`[data-i="${loopOn}"]`); if (r) { const a = r.getBoundingClientRect(), b = $('loops').getBoundingClientRect(); if (phone.matches) $('loops').scrollLeft += a.left - b.left - 40; else $('loops').scrollTop += a.top - b.top - 34; } }; // show the loaded loop in the list
 showLoop();

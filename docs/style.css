@@ -95,8 +95,8 @@ dialog h3{font-size:16px;margin:16px 0 6px}#ml{border:0;border-radius:16px;paddi
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .chords{background:var(--deep);border-radius:14px;border:3px solid transparent;display:flex;flex-direction:column}
 .chords.on{border-color:#ff8fa3}
-#boat{position:relative;border:0;padding:0;background:#070b2a;border-radius:14px;overflow:hidden;display:block;height:260px;grid-column:1/-1;isolation:isolate}
-#bc{position:absolute;inset:0;width:100%;height:100%;display:block}
+#boat{position:relative;border:0;padding:0;background:#000;border-radius:14px;overflow:hidden;display:block;height:260px;grid-column:1/-1;isolation:isolate}
+#bc{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated}
 .chh{display:flex;justify-content:space-between;align-items:baseline;padding:10px 12px 0}#cn{font-size:18px;line-height:1.1;color:#ff8fa3}
 .na .cb{opacity:.45}.chords.na{opacity:1}
 .kh [hidden]{display:none}.k.ty{background:#ff8fa3;color:#33060f}
@@ -161,7 +161,7 @@ footer{display:flex;align-items:center;gap:14px;font-size:12.5px;line-height:1.2
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 /* phones held upright: everything on one screen. The rows share the height of the screen in units of --u */
 @media(max-width:760px){
-#app{--u:max(.98px,(100svh - 38px)/598);padding:4px 5px 20px;gap:4px;grid-template-columns:minmax(0,1fr);grid-template-rows:calc(var(--u)*64) calc(var(--u)*156) calc(var(--u)*50) calc(var(--u)*30) calc(var(--u)*36) calc(var(--u)*58) calc(var(--u)*56) calc(var(--u)*148);grid-template-areas:"bar" "tr" "fx" "lo" "bo" "ar" "ch" "ke"}
+#app{--u:max(.98px,(100svh - 34px)/602);padding:4px 5px 20px;gap:4px;grid-template-columns:minmax(0,1fr);grid-template-rows:calc(var(--u)*64) calc(var(--u)*30) calc(var(--u)*156) calc(var(--u)*50) calc(var(--u)*58) calc(var(--u)*56) calc(var(--u)*188);grid-template-areas:"bar" "lo" "tr" "fx" "ar" "ch" "ke"}
 .card{padding:4px;border-radius:9px}h2{font-size:15px}
 .bar{grid-area:bar;position:static;padding:0;gap:4px 5px;align-content:stretch;justify-content:space-between}.bar h1,.bar label.lb,.play span,.tempo span{display:none}
 .bar>*{height:calc((var(--u)*64 - 4px)/2)}.bar .grp{gap:4px}.bar :is(.b,.sq,select,.seg button){min-height:0;height:100%;padding:0 7px;font-size:14px;min-width:32px}.bar .sq{width:40px;padding:0;font-size:22px}.bar .seg,.bar .sn{height:100%}.bar .sn select{padding:10px 0 0 3px;font-size:12.5px;line-height:1}.bar .sn label{top:3px;font-size:9.5px}
@@ -177,7 +177,7 @@ footer{display:flex;align-items:center;gap:14px;font-size:12.5px;line-height:1.2
 .loops{grid-area:lo;height:auto;min-height:0;flex-direction:row;align-items:stretch;gap:4px;padding:3px}.lhd{order:2;gap:3px;flex:none}.lhd h2{display:none}.lhd button{position:static!important;height:100%!important;min-height:0!important;width:auto!important;padding:0 7px!important;font-size:12px!important;border-radius:6px!important}.lhd #call{background:#fff;color:var(--ink);border-color:var(--trim)}
 #loops,#mine{display:flex;align-items:stretch;gap:3px}#loops{overflow:auto hidden;margin:0;scrollbar-width:none;overscroll-behavior-x:contain;border-radius:6px}#loops::-webkit-scrollbar{display:none}#mine{flex:none}#mine:empty{display:none}
 #loops h3{flex:none;margin:0 2px 0 5px;font-size:10.5px;align-self:center;white-space:nowrap}#loops .row{flex:none;width:auto;min-height:0;font-size:13px;padding:0 8px;gap:5px;background:#fff;border-radius:6px}#loops .row[aria-current=true]{background:var(--ink)}#loops .bp{display:none}#loops .ky{margin:0;font-size:11.5px}
-#boat{grid-area:bo;height:auto;border-radius:9px}
+#boat{flex:none;height:calc(var(--u)*42);margin:0 -4px -4px;border-radius:0}.keys:has(.dr) #boat{margin-top:-4px;border-radius:9px 9px 0 0}
 /* arpeggio and chords: two rows each, with the name up the side */
 .arp{grid-area:ar;display:grid;grid-template:repeat(2,minmax(0,1fr))/13px minmax(0,1fr);gap:3px 4px}.arp h2,.chh h2{writing-mode:vertical-rl;transform:rotate(180deg);font-size:10.5px;line-height:13px;font-weight:700;letter-spacing:0;text-align:center;white-space:nowrap}.arp h2{grid-column:1;grid-row:1/3;order:0}.arp h2 small{display:none}
 #amode,.ar{display:flex;gap:3px;min-height:0;flex-wrap:nowrap;align-items:stretch}.ar{grid-column:2}.arp button{order:0!important;flex:1 1 auto;padding:0 3px!important;font-size:12px;border-radius:6px!important}#ahold{order:1!important}
