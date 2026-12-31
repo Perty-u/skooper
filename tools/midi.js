@@ -45,9 +45,10 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, x ? '' : e);
   // the SMK-37 with Sloop 3 in DAW mode: exactly the numbers its firmware sends, with choices left over from before
   const smk = async name => {
     const c = await b.newContext({ viewport: { width: 1366, height: 650 } }), p = await c.newPage(); p.on('pageerror', e => ok(name + ' error', false, e.message));
-    await p.addInitScript(() => { localStorage.setItem('skooper-controls', '{"1":16,"20":0,"70":16,"74":16}'); window.kb = { name: 'Sloop3-Smk37', state: 'connected' }; navigator.requestMIDIAccess = async () => ({ inputs: new Map([['a', kb]]) }); });
+    await p.addInitScript(() => { localStorage.setItem('skooper-controls', '{"1":16,"20":0,"70":16,"74":16}'); window.kb = { name: 'Felucca', state: 'connected' }; navigator.requestMIDIAccess = async () => ({ inputs: new Map([['a', kb]]) }); });
     await p.goto('http://localhost:8093/'); await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(400);
     const send = (...d) => p.evaluate(d => kb.onmidimessage({ data: d }), d), S = () => p.evaluate(() => JSON.parse(JSON.stringify(skooper.song))), wait = ms => p.waitForTimeout(ms);
+    for (let i = 0; i < 9; i++) await send(0xb0, 0, i); ok(name + ' says when its map is empty', (await p.textContent('#toast')).includes('same number'), await p.textContent('#toast'));
     for (const cc of [112, 113, 114, 118, 119, 85, 86, 88, 110, 111]) { await send(0xb0, cc, 127); await send(0xb0, cc, 0); }
     ok(name + ' other buttons take no slider', await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('skooper-controls'))).length) === 4);
     for (let i = 0; i < 8; i++) await send(0xb0, 70 + i, 127); await wait(400); let s = await S();

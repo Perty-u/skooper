@@ -480,8 +480,8 @@ const NOTCC = a => a === 0 || a === 6 || a === 32 || a === 38 || a >= 96 && a <=
 let aims = {}; try { for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem(CKEY)) || {})) if (+k >= 0 && +k < 4096 && AIMS[v]) aims[k] = v; } catch {}
 /* the M-VAVE SMK-37 with Sloop 3 (DAW mode) sends fixed numbers, so what its knobs and sliders do is known from the start:
  * the 8 knobs are the 8 sliders on the screen in the same order, its 4 sliders are the volumes of tracks 1 to 4. The second banks:
- * the same knobs, then track 5, your track, speed. Its choices are kept apart from other keyboards' (from OWN up) */
-const OWN = 2048, isSmk = i => /smk-?37/i.test(i?.name || ''), SMK = { 1: VIB, 20: VOL, 21: VOL + 1, 22: VOL + 2, 23: VOL + 3, 24: VOL + 4, 25: MYVOL, 26: SPEED, 27: NONE };
+ * the same knobs, then track 5, your track, speed. A Mac can go on calling it by an older firmware's name, such as Felucca. Its choices are kept apart from other keyboards' (from OWN up) */
+const OWN = 2048, isSmk = i => /smk-?37|felucca|sloop/i.test(i?.name || ''), SMK = { 1: VIB, 20: VOL, 21: VOL + 1, 22: VOL + 2, 23: VOL + 3, 24: VOL + 4, 25: MYVOL, 26: SPEED, 27: NONE };
 for (let i = 0; i < 8; i++) SMK[70 + i] = SMK[102 + i] = i;
 const SMKBTN = [85, 86, 88, 110, 111, 112, 113, 114, 115, 117, 118, 119], SMKPLAY = 115, SMKREC = 117; // its buttons: only Play and Rec do something here
 const smkName = a => a >= 70 && a < 78 ? `Knob ${a - 69}` : a >= 102 && a < 110 ? `Knob ${a - 101}, bank B` : a >= 20 && a < 24 ? `Slider ${a - 19}` : a >= 24 && a < 28 ? `Slider ${a - 23}, bank B` : '';
@@ -533,10 +533,13 @@ const midiMsg = (e, from) => {
   } else if (type === 0x80 || type === 0x90) noteOff(id);
   else if (type === 0xb0 && a === 64) post({ t: 'sus', on: b >= 64 });
   else if (type === 0xb0 && (a === 123 || a === 120)) panic();
-  else if (type === 0xb0 && isSmk(from) && SMKBTN.includes(a)) { if (b && a === SMKPLAY) post({ t: 'play' }); if (b && a === SMKREC) post({ t: 'rec', i: sel }); }
+  else if (type === 0xb0 && isSmk(from) && !a) { // its DAW MAP is empty, so every control says 0
+    if (++midiMsg.zero === 8) toast('Your keyboard sends the same number for every knob and slider. See Connect a keyboard, under How to use Skooper, for the fix.');
+  } else if (type === 0xb0 && isSmk(from) && SMKBTN.includes(a)) { if (b && a === SMKPLAY) post({ t: 'play' }); if (b && a === SMKREC) post({ t: 'rec', i: sel }); }
   else if (type === 0xb0 && !NOTCC(a)) ctl((isSmk(from) ? OWN : 0) + (c << 7 | a), b);
   else if (type === 0xe0) { const v = ((b << 7) | a) - 8192; if (bendOn !== undefined && bendOn !== sel) post({ t: 'bend', i: bendOn, v: 0 }); bendOn = v ? sel : undefined; post({ t: 'bend', i: sel, v }); }
 };
+midiMsg.zero = 0;
 const midiList = () => {
   const l = [...ma.inputs.values()].filter(i => i.state === 'connected' && !/midi through/i.test(i.name || ''));
   for (const i of ma.inputs.values()) i.onmidimessage = e => midiMsg(e, i);
