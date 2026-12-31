@@ -31,7 +31,7 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, x ? '' : e);
   // the keyboard's own controls: pitch, mod, and sliders that Skooper has not seen before
   const controls = async (name, view) => {
     const c = await b.newContext(view), p = await c.newPage(); p.on('pageerror', e => ok(name + ' error', false, e.message));
-    await p.addInitScript(() => { window.kb = { name: 'SMK-37', state: 'connected' }; navigator.requestMIDIAccess = async () => ({ inputs: new Map([['a', kb]]) }); });
+    await p.addInitScript(() => { window.kb = { name: 'Other keys', state: 'connected' }; navigator.requestMIDIAccess = async () => ({ inputs: new Map([['a', kb]]) }); });
     const start = async () => { await p.goto('http://localhost:8093/'); await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(400); };
     const send = (...d) => p.evaluate(d => kb.onmidimessage({ data: d }), d), S = () => p.evaluate(() => JSON.parse(JSON.stringify(skooper.song))), wait = ms => p.waitForTimeout(ms); await start();
     await send(0xb0, 20, 127); await send(0xb0, 21, 0); await send(0xb0, 22, 64); await wait(400); let s = await S(); const fx = s.tr[4].fx;
@@ -42,7 +42,26 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, x ? '' : e);
     await p.selectOption('.mcr[data-k="20"] select', { label: 'Volume of track 1' }); await p.click('#mcx'); await send(0xb0, 20, 127); ok(name + ' reassigned', (await S()).tr[0].vol === 100); await send(0xb0, 0, 5); await send(0xb0, 121, 0);
     await wait(500); await start(); await send(0xb0, 20, 0); ok(name + ' remembered after a reload', (await S()).tr[0].vol === 0); await p.click('#midi'); ok(name + ' bank changes ignored', await p.locator('#mcl .mcr').count() === 5); await p.click('#mcr'); ok(name + ' forgets', await p.locator('#mcl .mcr').count() === 0 && await p.isVisible('#mcn')); await c.close();
   };
+  // the SMK-37 with Sloop 3 in DAW mode: exactly the numbers its firmware sends, with choices left over from before
+  const smk = async name => {
+    const c = await b.newContext({ viewport: { width: 1366, height: 650 } }), p = await c.newPage(); p.on('pageerror', e => ok(name + ' error', false, e.message));
+    await p.addInitScript(() => { localStorage.setItem('skooper-controls', '{"1":16,"20":0,"70":16,"74":16}'); window.kb = { name: 'Sloop3-Smk37', state: 'connected' }; navigator.requestMIDIAccess = async () => ({ inputs: new Map([['a', kb]]) }); });
+    await p.goto('http://localhost:8093/'); await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(400);
+    const send = (...d) => p.evaluate(d => kb.onmidimessage({ data: d }), d), S = () => p.evaluate(() => JSON.parse(JSON.stringify(skooper.song))), wait = ms => p.waitForTimeout(ms);
+    for (const cc of [112, 113, 114, 118, 119, 85, 86, 88, 110, 111]) { await send(0xb0, cc, 127); await send(0xb0, cc, 0); }
+    ok(name + ' other buttons take no slider', await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('skooper-controls'))).length) === 4);
+    for (let i = 0; i < 8; i++) await send(0xb0, 70 + i, 127); await wait(400); let s = await S();
+    ok(name + ' knobs move the 8 sliders in order', JSON.stringify(s.tr[4].fx) === '[100,100,100,100,100,100,100,4]', JSON.stringify(s.tr[4].fx));
+    for (let i = 0; i < 8; i++) await send(0xb0, 70 + i, i === 1 ? 64 : 0);
+    for (let i = 0; i < 4; i++) await send(0xb0, 20 + i, [0, 32, 64, 127][i]); await wait(300); s = await S();
+    ok(name + ' sliders set the volumes', JSON.stringify(s.tr.slice(0, 4).map(t => t.vol)) === '[0,25,50,100]', JSON.stringify(s.tr.map(t => t.vol)));
+    await p.evaluate(() => { window.sent = []; const f = MessagePort.prototype.postMessage; MessagePort.prototype.postMessage = function (m, ...r) { sent.push(m); return f.call(this, m, ...r); }; });
+    await send(0xb0, 1, 90); await send(0xe0, 0, 100); ok(name + ' mod and pitch reach the sound', await p.evaluate(() => sent.some(m => m.t === 'mod' && m.v === 90) && sent.some(m => m.t === 'bend' && m.v === 4608)), await p.evaluate(() => JSON.stringify(sent)));
+    await send(0xb0, 115, 127); await send(0xb0, 115, 0); await wait(200); ok(name + ' Play starts', await p.evaluate(() => skooper.state.play)); await send(0xb0, 115, 127); await wait(200); ok(name + ' Play stops', !(await p.evaluate(() => skooper.state.play)));
+    await send(0xb0, 117, 127); await send(0xb0, 117, 0); await wait(200); ok(name + ' Rec records your track', await p.evaluate(() => skooper.state.rec) === 4); await send(0xb0, 117, 127); await wait(200);
+    await p.click('#midi'); const l = await p.locator('#mcl .mcr span').allTextContents(); ok(name + ' list names them', l.length === 13 && l.includes('Knob 1') && l.includes('Slider 4') && l.includes('Mod 1'), l.join()); await p.screenshot({ path: '/tmp/midi-smk.png' }); await c.close();
+  };
   const E = 'MIDI is allowed, but no keyboard was found';
-  await Promise.all([controls('controls', { viewport: { width: 1366, height: 650 } }), controls('controlsphone', { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true }), one('empty', 'empty', 'granted', E), one('emptyphone', 'empty', 'granted', E, true), one('blocked', 'no', 'denied', 'MIDI is blocked for this site'), one('closed', 'no', 'prompt', 'MIDI is not allowed yet'), one('waiting', 'wait', 'prompt', 'Choose Allow'), one('nomidi', 'none', '', 'This browser can’t use MIDI')]);
+  await Promise.all([smk('smk37'), controls('controls', { viewport: { width: 1366, height: 650 } }), controls('controlsphone', { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true }), one('empty', 'empty', 'granted', E), one('emptyphone', 'empty', 'granted', E, true), one('blocked', 'no', 'denied', 'MIDI is blocked for this site'), one('closed', 'no', 'prompt', 'MIDI is not allowed yet'), one('waiting', 'wait', 'prompt', 'Choose Allow'), one('nomidi', 'none', '', 'This browser can’t use MIDI')]);
   await b.close(); srv.close();
 })().catch(e => { console.log('FAIL', String(e).slice(0, 400)); process.exit(1); });

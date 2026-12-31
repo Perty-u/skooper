@@ -477,9 +477,16 @@ let ma;
 const CKEY = 'skooper-controls', AIMS = [...FX.map(([n, say]) => say || n), 'Vibrato', ...COL.map((c, i) => `Volume of track ${i + 1}`), 'Volume of your track', 'Speed', 'Nothing'];
 const VIB = 8, VOL = 9, MYVOL = 14, SPEED = 15, NONE = 16, USUAL = { 1: VIB, 5: 0, 7: MYVOL, 11: MYVOL, 71: 2, 74: 1, 91: 6, 93: 4 }; // the ones the MIDI standard names
 const NOTCC = a => a === 0 || a === 6 || a === 32 || a === 38 || a >= 96 && a <= 101 || a >= 120; // bank changes and the like
-let aims = {}; try { for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem(CKEY)) || {})) if (+k >= 0 && +k < 2048 && AIMS[v]) aims[k] = v; } catch {}
+let aims = {}; try { for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem(CKEY)) || {})) if (+k >= 0 && +k < 4096 && AIMS[v]) aims[k] = v; } catch {}
+/* the M-VAVE SMK-37 with Sloop 3 (DAW mode) sends fixed numbers, so what its knobs and sliders do is known from the start:
+ * the 8 knobs are the 8 sliders on the screen in the same order, its 4 sliders are the volumes of tracks 1 to 4. The second banks:
+ * the same knobs, then track 5, your track, speed. Its choices are kept apart from other keyboards' (from OWN up) */
+const OWN = 2048, isSmk = i => /smk-?37/i.test(i?.name || ''), SMK = { 1: VIB, 20: VOL, 21: VOL + 1, 22: VOL + 2, 23: VOL + 3, 24: VOL + 4, 25: MYVOL, 26: SPEED, 27: NONE };
+for (let i = 0; i < 8; i++) SMK[70 + i] = SMK[102 + i] = i;
+const SMKBTN = [85, 86, 88, 110, 111, 112, 113, 114, 115, 117, 118, 119], SMKPLAY = 115, SMKREC = 117; // its buttons: only Play and Rec do something here
+const smkName = a => a >= 70 && a < 78 ? `Knob ${a - 69}` : a >= 102 && a < 110 ? `Knob ${a - 101}, bank B` : a >= 20 && a < 24 ? `Slider ${a - 19}` : a >= 24 && a < 28 ? `Slider ${a - 23}, bank B` : '';
 const keepAims = () => { try { localStorage.setItem(CKEY, JSON.stringify(aims)); } catch {} };
-const ctlName = k => `${{ 1: 'Mod', 5: 'Portamento', 7: 'Volume', 11: 'Expression', 71: 'Resonance', 74: 'Cutoff', 91: 'Reverb', 93: 'Chorus' }[k & 127] || 'Control'} ${k & 127}${k >> 7 ? `, channel ${(k >> 7) + 1}` : ''}`;
+const ctlName = k => k >= OWN && smkName(k & 127) || `${{ 1: 'Mod', 5: 'Portamento', 7: 'Volume', 11: 'Expression', 71: 'Resonance', 74: 'Cutoff', 91: 'Reverb', 93: 'Chorus' }[k & 127] || 'Control'} ${k & 127}${k >> 7 & 15 ? `, channel ${(k >> 7 & 15) + 1}` : ''}`;
 const aim = (k, v) => { // v: 0 to 127
   const to = aims[k];
   if (to < 8) {
@@ -493,14 +500,14 @@ const aim = (k, v) => { // v: 0 to 127
 let modOn, bendOn;
 const ctl = (k, v) => {
   if (aims[k] === undefined) {
-    const used = new Set(Object.values(aims)), free = [...FX.keys(), VOL, VOL + 1, VOL + 2, VOL + 3, VOL + 4].find(x => !used.has(x)), known = USUAL[k & 127];
+    const used = new Set(Object.keys(aims).filter(x => x >= OWN === k >= OWN).map(x => aims[x])), free = [...FX.keys(), VOL, VOL + 1, VOL + 2, VOL + 3, VOL + 4].find(x => !used.has(x)), known = (k >= OWN ? SMK : USUAL)[k & 127];
     aims[k] = known ?? free ?? NONE; keepAims(); if (aims[k] !== NONE && known !== VIB) toast(`${ctlName(k)} on your keyboard now moves ${AIMS[aims[k]]}`);
     if ($('mc').open) ctlList();
   }
   aim(k, v); const r = $('mcl').querySelector(`[data-k="${k}"]`); if (r && $('mc').open) { r.classList.add('hit'); clearTimeout(r.t); r.t = setTimeout(() => r.classList.remove('hit'), 400); r.querySelector('i').style.width = v / 127 * 100 + '%'; }
 };
 const ctlList = () => {
-  const ks = Object.keys(aims).map(Number); $('mcn').hidden = !!ks.length; $('mcr').hidden = !ks.length;
+  const now = ma ? [...ma.inputs.values()].filter(i => i.state === 'connected') : [], ks = Object.keys(aims).map(Number).filter(k => now.some(i => isSmk(i) === k >= OWN)); $('mcn').hidden = !!ks.length; $('mcr').hidden = !ks.length;
   $('mcl').replaceChildren(...ks.map(k => {
     const l = el('label', 'mcr'), s = el('select'), n = el('span', '', ctlName(k)); l.dataset.k = k; n.append(el('i')); s.append(...AIMS.map((x, i) => new Option(x, i))); s.value = aims[k];
     s.onchange = () => { if (aims[k] === VIB && modOn !== undefined) { post({ t: 'mod', i: modOn, v: 0 }); modOn = undefined; } aims[k] = +s.value; keepAims(); }; l.append(n, s); return l;
@@ -508,7 +515,7 @@ const ctlList = () => {
 };
 $('mcr').onclick = () => { aims = {}; keepAims(); ctlList(); if (modOn !== undefined) { post({ t: 'mod', i: modOn, v: 0 }); modOn = undefined; } };
 $('mcx').onclick = () => $('mc').close();
-const midiMsg = e => {
+const midiMsg = (e, from) => {
   const [s, a, b] = e.data, c = s & 15, type = s & 0xf0, id = 'm' + c + '.' + a;
   // the play and stop buttons on keyboards that have them (MIDI Start, Continue and Stop)
   if ((s === 0xfa || s === 0xfb) && !st.play || s === 0xfc && st.play) post({ t: 'play' });
@@ -526,12 +533,13 @@ const midiMsg = e => {
   } else if (type === 0x80 || type === 0x90) noteOff(id);
   else if (type === 0xb0 && a === 64) post({ t: 'sus', on: b >= 64 });
   else if (type === 0xb0 && (a === 123 || a === 120)) panic();
-  else if (type === 0xb0 && !NOTCC(a)) ctl(c << 7 | a, b);
+  else if (type === 0xb0 && isSmk(from) && SMKBTN.includes(a)) { if (b && a === SMKPLAY) post({ t: 'play' }); if (b && a === SMKREC) post({ t: 'rec', i: sel }); }
+  else if (type === 0xb0 && !NOTCC(a)) ctl((isSmk(from) ? OWN : 0) + (c << 7 | a), b);
   else if (type === 0xe0) { const v = ((b << 7) | a) - 8192; if (bendOn !== undefined && bendOn !== sel) post({ t: 'bend', i: bendOn, v: 0 }); bendOn = v ? sel : undefined; post({ t: 'bend', i: sel, v }); }
 };
 const midiList = () => {
   const l = [...ma.inputs.values()].filter(i => i.state === 'connected' && !/midi through/i.test(i.name || ''));
-  for (const i of ma.inputs.values()) i.onmidimessage = midiMsg;
+  for (const i of ma.inputs.values()) i.onmidimessage = e => midiMsg(e, i);
   $('midi').classList.toggle('on', !!l.length);
   $('midi').lastChild.textContent = l.length ? l.map(i => i.name || 'MIDI keyboard').join(', ') : 'No MIDI keyboard';
   if (l.length && $('mh').open) { $('mh').close(); toast(`${$('midi').lastChild.textContent} is connected. Play a key.`); }
