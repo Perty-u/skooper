@@ -490,12 +490,24 @@ for (const k in aims) if (!fits(+k, aims[k])) delete aims[k];
 const smkName = a => a >= 70 && a < 78 ? `Knob ${a - 69}` : a >= 102 && a < 110 ? `Knob ${a - 101}, bank B` : a >= 20 && a < 24 ? `Slider ${a - 19}` : a >= 24 && a < 28 ? `Slider ${a - 23}, bank B` : '';
 const keepAims = () => { try { localStorage.setItem(CKEY, JSON.stringify(aims)); } catch {} };
 const ctlName = k => k >= OWN && smkName(k & 127) || `${{ 1: 'Mod', 5: 'Portamento', 7: 'Volume', 11: 'Expression', 71: 'Resonance', 74: 'Cutoff', 91: 'Reverb', 93: 'Chorus' }[k & 127] || 'Control'} ${k & 127}${k >> 7 & 15 ? `, channel ${(k >> 7 & 15) + 1}` : ''}`;
+/* the SMK-37's knobs turn without end, but it sends each as a number that starts at 64 whenever DAW mode comes on. So only the change
+ * counts: it moves the slider that share of the way it has left, which never jumps and still gets to both ends */
+const turn = {}, at = {};
+const nudge = (k, v, to) => { // the slider's new place, or undefined to leave it
+  let was = turn[k]; turn[k] = v;
+  if (was === undefined ? Math.abs(v - 64) <= 16 : Math.abs(v - was) > 12 && Math.abs(v - 64) <= 8) was = 64; // DAW mode has just come on
+  if (was === undefined || was === v || isDrum(sel) && FX[to][2]) return;
+  const s = FR[to].s, lo = +s.min, hi = +s.max; let p = at[to];
+  if (!p || p.i !== sel || p.shown !== +s.value) p = at[to] = { i: sel, x: +s.value }; // moved on the screen, or another track
+  p.x += v > was ? (hi - p.x) * (v - was) / (127 - was) : (p.x - lo) * (v - was) / was;
+  return p.x;
+};
 const aim = (k, v) => { // v: 0 to 127
   const to = aims[k];
   if (to < 8) {
-    if (isDrum(sel) && FX[to][2]) return;
-    let x = to === 7 ? Math.round(v / 127 * 4) : to === 1 ? Math.round((v < 64 ? (v - 64) / 64 : (v - 64) / 63) * 100) : Math.round(v / 127 * 100); if (to === 1 && Math.abs(x) < 6) x = 0;
-    FR[to].s.value = x; fxShow(to, x); fxAny(); post({ t: 'fx', i: sel, k: to, v: x }); clearTimeout(aim.t); aim.t = setTimeout(() => post({ t: 'sync' }), 250);
+    const knob = k >= OWN, near = knob ? nudge(k, v, to) : 0; if (near === undefined || isDrum(sel) && FX[to][2]) return;
+    let x = knob ? Math.round(near) : to === 7 ? Math.round(v / 127 * 4) : to === 1 ? Math.round((v < 64 ? (v - 64) / 64 : (v - 64) / 63) * 100) : Math.round(v / 127 * 100); if (to === 1 && Math.abs(x) < 6) x = 0;
+    FR[to].s.value = x; if (knob) at[to].shown = x; fxShow(to, x); fxAny(); post({ t: 'fx', i: sel, k: to, v: x }); clearTimeout(aim.t); aim.t = setTimeout(() => post({ t: 'sync' }), 250);
   } else if (to === VIB) { if (modOn !== undefined && modOn !== sel) post({ t: 'mod', i: modOn, v: 0 }); modOn = v ? sel : undefined; post({ t: 'mod', i: sel, v }); }
   else if (to <= MYVOL) { const { sl } = R[to === MYVOL ? sel : to - VOL]; sl.value = Math.round(v / 127 * 100); sl.oninput(); }
   else if (to === SPEED) bpm(60 + v);

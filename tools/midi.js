@@ -51,9 +51,16 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, x ? '' : e);
     for (let i = 0; i < 9; i++) await send(0xb0, 0, i); ok(name + ' says when its map is empty', (await p.textContent('#toast')).includes('same number'), await p.textContent('#toast'));
     for (const cc of [112, 113, 114, 118, 119, 85, 86, 88, 110, 111]) { await send(0xb0, cc, 127); await send(0xb0, cc, 0); }
     ok(name + ' other buttons take no slider', await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('skooper-controls'))).length) === 7);
-    for (let i = 0; i < 8; i++) await send(0xb0, 70 + i, 127); await wait(400); let s = await S();
+    // a knob counts from 64 when DAW mode comes on, 2 a click: small turns move a little from wherever the slider is
+    const fxv = async () => (await p.evaluate(() => [...document.querySelectorAll('.fx input')].map(x => +x.value))), set = (n, v) => p.evaluate(([n, v]) => { const x = document.querySelectorAll('.fx input')[n]; x.value = v; x.oninput(); }, [n, v]);
+    const go = async (cc, from, to) => { for (let v = from; v !== to;) { v = v < to ? Math.min(to, v + 2) : Math.max(to, v - 2); await send(0xb0, cc, v); } };
+    for (let i = 0; i < 7; i++) await send(0xb0, 70 + i, 66); ok(name + ' small turns up from 0 stay small', (await fxv()).slice(0, 7).every((x, i) => i === 1 ? x === 0 : x > 0 && x <= 5), String(await fxv()));
+    await set(5, 80); await send(0xb0, 75, 64); ok(name + ' small turn down from 80', (await fxv())[5] >= 76 && (await fxv())[5] < 80, String(await fxv())); await go(75, 64, 110); await send(0xb0, 75, 62); { const a = (await fxv())[5]; ok(name + ' DAW mode off and on does not jump', a > 88 && a < 97, String(a)); }
+    await go(75, 62, 0); ok(name + ' reaches the low end', (await fxv())[5] === 0, String(await fxv())); await go(75, 0, 64);
+    { const t1 = (await S()).tr[0].fx[6]; await p.evaluate(() => document.querySelectorAll('.tr button')[0].click()); await wait(100); const a = (await fxv())[6]; await send(0xb0, 76, 68); const c1 = (await fxv())[6]; ok(name + ' another track starts from its own place', a === t1 && Math.abs(c1 - a) <= 5 && c1 > a, [t1, a, c1].join()); await p.evaluate(() => document.querySelectorAll('.tr button')[document.querySelectorAll('.tr button').length / 5 * 4].click()); await wait(100); }
+    for (let i = 0; i < 8; i++) await go(70 + i, i === 6 ? 68 : i === 7 ? 64 : i === 5 ? 64 : 66, 127); await wait(400); let s = await S();
     ok(name + ' knobs move the 8 sliders in order', JSON.stringify(s.tr[4].fx) === '[100,100,100,100,100,100,100,4]', JSON.stringify(s.tr[4].fx));
-    for (let i = 0; i < 8; i++) await send(0xb0, 70 + i, i === 1 ? 64 : 0);
+    for (let i = 0; i < 8; i++) await go(70 + i, 127, 0); ok(name + ' every knob reaches the bottom', String(await fxv()) === '0,-100,0,0,0,0,0,0', String(await fxv())); await go(71, 0, 127); await set(1, 0);
     for (let i = 0; i < 4; i++) await send(0xb0, 20 + i, [0, 32, 64, 127][i]); await wait(300); s = await S();
     ok(name + ' sliders set the volumes', JSON.stringify(s.tr.slice(0, 4).map(t => t.vol)) === '[0,25,50,100]', JSON.stringify(s.tr.map(t => t.vol)));
     await send(0xb0, 26, 100); await send(0xb0, 30, 100); await wait(300); ok(name + ' nothing else moves a sound or the speed', JSON.stringify((await S()).tr[4].fx) === JSON.stringify(s.tr[4].fx) && (await S()).bpm === s.bpm);
