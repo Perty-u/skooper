@@ -18,8 +18,9 @@ const two = (b, l, s = l) => { b.replaceChildren(...(l === s ? [l] : [el('span',
 const press = (b, on) => b.setAttribute('aria-pressed', on);
 const toast = t => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('on'), 2200); };
 
+const VER = new URL(document.currentScript.src).search; // index.html's ?v= goes on every file, so a reload never mixes old and new
 try {
-  const get = async u => { const r = await fetch(u); if (!r.ok) throw new Error(u); return r; };
+  const get = async u => { const r = await fetch(u + VER); if (!r.ok) throw new Error(u); return r; };
   [D, bytes] = await Promise.all([get('data.json').then(r => r.json()), get('engine.wasm').then(r => r.arrayBuffer())]);
 } catch (e) { $('go').textContent = 'Start'; $('err').textContent = 'The sounds did not load. Check the connection and reload the page.'; return; }
 
@@ -480,10 +481,12 @@ const NOTCC = a => a === 0 || a === 6 || a === 32 || a === 38 || a >= 96 && a <=
 let aims = {}; try { for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem(CKEY)) || {})) if (+k >= 0 && +k < 4096 && AIMS[v]) aims[k] = v; } catch {}
 /* the M-VAVE SMK-37 with Sloop 3 (DAW mode) sends fixed numbers, so what its knobs and sliders do is known from the start:
  * the 8 knobs are the 8 sliders on the screen in the same order, its 4 sliders are the volumes of tracks 1 to 4. The second banks:
- * the same knobs, then track 5, your track, speed. A Mac can go on calling it by an older firmware's name, such as Felucca. Its choices are kept apart from other keyboards' (from OWN up) */
-const OWN = 2048, isSmk = i => /smk-?37|felucca|sloop/i.test(i?.name || ''), SMK = { 1: VIB, 20: VOL, 21: VOL + 1, 22: VOL + 2, 23: VOL + 3, 24: VOL + 4, 25: MYVOL, 26: SPEED, 27: NONE };
+ * the same knobs, then track 5 and your track. Its sliders only ever move volumes and its knobs only the sound. A Mac can go on calling it by an older firmware's name, such as Felucca. Its choices are kept apart from other keyboards' (from OWN up) */
+const OWN = 2048, isSmk = i => /smk-?37|felucca|sloop/i.test(i?.name || ''), SMK = { 1: VIB, 20: VOL, 21: VOL + 1, 22: VOL + 2, 23: VOL + 3, 24: VOL + 4, 25: MYVOL, 26: NONE, 27: NONE };
 for (let i = 0; i < 8; i++) SMK[70 + i] = SMK[102 + i] = i;
 const SMKBTN = [85, 86, 88, 110, 111, 112, 113, 114, 115, 117, 118, 119], SMKPLAY = 115, SMKREC = 117; // its buttons: only Play and Rec do something here
+const fits = (k, v) => v === NONE || k < OWN || ((k & 127) >= 20 && (k & 127) < 28 ? v >= VOL && v <= MYVOL : (k & 127) === 1 || v < 8);
+for (const k in aims) if (!fits(+k, aims[k])) delete aims[k];
 const smkName = a => a >= 70 && a < 78 ? `Knob ${a - 69}` : a >= 102 && a < 110 ? `Knob ${a - 101}, bank B` : a >= 20 && a < 24 ? `Slider ${a - 19}` : a >= 24 && a < 28 ? `Slider ${a - 23}, bank B` : '';
 const keepAims = () => { try { localStorage.setItem(CKEY, JSON.stringify(aims)); } catch {} };
 const ctlName = k => k >= OWN && smkName(k & 127) || `${{ 1: 'Mod', 5: 'Portamento', 7: 'Volume', 11: 'Expression', 71: 'Resonance', 74: 'Cutoff', 91: 'Reverb', 93: 'Chorus' }[k & 127] || 'Control'} ${k & 127}${k >> 7 & 15 ? `, channel ${(k >> 7 & 15) + 1}` : ''}`;
@@ -500,7 +503,7 @@ const aim = (k, v) => { // v: 0 to 127
 let modOn, bendOn;
 const ctl = (k, v) => {
   if (aims[k] === undefined) {
-    const used = new Set(Object.keys(aims).filter(x => x >= OWN === k >= OWN).map(x => aims[x])), free = [...FX.keys(), VOL, VOL + 1, VOL + 2, VOL + 3, VOL + 4].find(x => !used.has(x)), known = (k >= OWN ? SMK : USUAL)[k & 127];
+    const used = new Set(Object.keys(aims).filter(x => x >= OWN === k >= OWN).map(x => aims[x])), free = [...FX.keys(), VOL, VOL + 1, VOL + 2, VOL + 3, VOL + 4].find(x => !used.has(x)), known = k >= OWN ? SMK[k & 127] ?? NONE : USUAL[k & 127];
     aims[k] = known ?? free ?? NONE; keepAims(); if (aims[k] !== NONE && known !== VIB) toast(`${ctlName(k)} on your keyboard now moves ${AIMS[aims[k]]}`);
     if ($('mc').open) ctlList();
   }
@@ -509,7 +512,7 @@ const ctl = (k, v) => {
 const ctlList = () => {
   const now = ma ? [...ma.inputs.values()].filter(i => i.state === 'connected') : [], ks = Object.keys(aims).map(Number).filter(k => now.some(i => isSmk(i) === k >= OWN)); $('mcn').hidden = !!ks.length; $('mcr').hidden = !ks.length;
   $('mcl').replaceChildren(...ks.map(k => {
-    const l = el('label', 'mcr'), s = el('select'), n = el('span', '', ctlName(k)); l.dataset.k = k; n.append(el('i')); s.append(...AIMS.map((x, i) => new Option(x, i))); s.value = aims[k];
+    const l = el('label', 'mcr'), s = el('select'), n = el('span', '', ctlName(k)); l.dataset.k = k; n.append(el('i')); s.append(...AIMS.map((x, i) => new Option(x, i)).filter((_, i) => fits(k, i))); s.value = aims[k];
     s.onchange = () => { if (aims[k] === VIB && modOn !== undefined) { post({ t: 'mod', i: modOn, v: 0 }); modOn = undefined; } aims[k] = +s.value; keepAims(); }; l.append(n, s); return l;
   }));
 };
@@ -629,7 +632,7 @@ $('go').onclick = async () => {
   try {
     ac = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100, latencyHint: 'interactive' });
     ac.resume();
-    await ac.audioWorklet.addModule('worklet.js');
+    await ac.audioWorklet.addModule('worklet.js' + VER);
     const n = new AudioWorkletNode(ac, 'skoop', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { bytes } });
     await new Promise((ok, no) => { n.onprocessorerror = no; n.port.onmessage = ok; });
     n.port.onmessage = e => heard(e.data);

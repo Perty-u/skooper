@@ -1,7 +1,7 @@
 // Checks what the MIDI button says and does: allowed without a keyboard, blocked, question closed or waiting, no MIDI at all.
 const { chromium } = require('playwright-core'), http = require('http'), fs = require('fs'), path = require('path');
 const T = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', wasm: 'application/wasm', png: 'image/png' };
-const srv = http.createServer((q, r) => { const f = path.join('docs', q.url === '/' ? 'index.html' : path.basename(q.url)); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': T[f.split('.').pop()] || 'text/plain' }); r.end(fs.readFileSync(f)); }).listen(8093);
+const srv = http.createServer((q, r) => { const f = path.join('docs', q.url.split('?')[0] === '/' ? 'index.html' : path.basename(q.url.split('?')[0])); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': T[f.split('.').pop()] || 'text/plain' }); r.end(fs.readFileSync(f)); }).listen(8093);
 const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, x ? '' : e);
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
@@ -45,22 +45,24 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, x ? '' : e);
   // the SMK-37 with Sloop 3 in DAW mode: exactly the numbers its firmware sends, with choices left over from before
   const smk = async name => {
     const c = await b.newContext({ viewport: { width: 1366, height: 650 } }), p = await c.newPage(); p.on('pageerror', e => ok(name + ' error', false, e.message));
-    await p.addInitScript(() => { localStorage.setItem('skooper-controls', '{"1":16,"20":0,"70":16,"74":16}'); window.kb = { name: 'Felucca', state: 'connected' }; navigator.requestMIDIAccess = async () => ({ inputs: new Map([['a', kb]]) }); });
+    await p.addInitScript(() => { localStorage.setItem('skooper-controls', '{"1":8,"20":1,"21":2,"76":9,"77":10,"2068":1,"2118":9}'); window.kb = { name: 'Felucca', state: 'connected' }; navigator.requestMIDIAccess = async () => ({ inputs: new Map([['a', kb]]) }); });
     await p.goto('http://localhost:8093/'); await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(400);
     const send = (...d) => p.evaluate(d => kb.onmidimessage({ data: d }), d), S = () => p.evaluate(() => JSON.parse(JSON.stringify(skooper.song))), wait = ms => p.waitForTimeout(ms);
     for (let i = 0; i < 9; i++) await send(0xb0, 0, i); ok(name + ' says when its map is empty', (await p.textContent('#toast')).includes('same number'), await p.textContent('#toast'));
     for (const cc of [112, 113, 114, 118, 119, 85, 86, 88, 110, 111]) { await send(0xb0, cc, 127); await send(0xb0, cc, 0); }
-    ok(name + ' other buttons take no slider', await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('skooper-controls'))).length) === 4);
+    ok(name + ' other buttons take no slider', await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('skooper-controls'))).length) === 7);
     for (let i = 0; i < 8; i++) await send(0xb0, 70 + i, 127); await wait(400); let s = await S();
     ok(name + ' knobs move the 8 sliders in order', JSON.stringify(s.tr[4].fx) === '[100,100,100,100,100,100,100,4]', JSON.stringify(s.tr[4].fx));
     for (let i = 0; i < 8; i++) await send(0xb0, 70 + i, i === 1 ? 64 : 0);
     for (let i = 0; i < 4; i++) await send(0xb0, 20 + i, [0, 32, 64, 127][i]); await wait(300); s = await S();
     ok(name + ' sliders set the volumes', JSON.stringify(s.tr.slice(0, 4).map(t => t.vol)) === '[0,25,50,100]', JSON.stringify(s.tr.map(t => t.vol)));
+    await send(0xb0, 26, 100); await send(0xb0, 30, 100); await wait(300); ok(name + ' nothing else moves a sound or the speed', JSON.stringify((await S()).tr[4].fx) === JSON.stringify(s.tr[4].fx) && (await S()).bpm === s.bpm);
     await p.evaluate(() => { window.sent = []; const f = MessagePort.prototype.postMessage; MessagePort.prototype.postMessage = function (m, ...r) { sent.push(m); return f.call(this, m, ...r); }; });
     await send(0xb0, 1, 90); await send(0xe0, 0, 100); ok(name + ' mod and pitch reach the sound', await p.evaluate(() => sent.some(m => m.t === 'mod' && m.v === 90) && sent.some(m => m.t === 'bend' && m.v === 4608)), await p.evaluate(() => JSON.stringify(sent)));
     await send(0xb0, 115, 127); await send(0xb0, 115, 0); await wait(200); ok(name + ' Play starts', await p.evaluate(() => skooper.state.play)); await send(0xb0, 115, 127); await wait(200); ok(name + ' Play stops', !(await p.evaluate(() => skooper.state.play)));
     await send(0xb0, 117, 127); await send(0xb0, 117, 0); await wait(200); ok(name + ' Rec records your track', await p.evaluate(() => skooper.state.rec) === 4); await send(0xb0, 117, 127); await wait(200);
-    await p.click('#midi'); const l = await p.locator('#mcl .mcr span').allTextContents(); ok(name + ' list names them', l.length === 13 && l.includes('Knob 1') && l.includes('Slider 4') && l.includes('Mod 1'), l.join()); await p.screenshot({ path: '/tmp/midi-smk.png' }); await c.close();
+    await p.click('#midi'); const l = await p.locator('#mcl .mcr span').allTextContents(); ok(name + ' list names them', l.length === 15 && l.includes('Knob 1') && l.includes('Slider 4') && l.includes('Mod 1'), l.join()); const opts = k => p.locator(`.mcr[data-k="${k}"] option`).allTextContents(), so = await opts(2068), kn = await opts(2118);
+    ok(name + ' sliders offer volumes, knobs the sound', so.length === 7 && so.every(x => /Volume|Nothing/.test(x)) && kn.length === 9 && !kn.some(x => /Volume|Speed/.test(x)), so + ' / ' + kn); await p.screenshot({ path: '/tmp/midi-smk.png' }); await c.close();
   };
   const E = 'MIDI is allowed, but no keyboard was found';
   await Promise.all([smk('smk37'), controls('controls', { viewport: { width: 1366, height: 650 } }), controls('controlsphone', { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true }), one('empty', 'empty', 'granted', E), one('emptyphone', 'empty', 'granted', E, true), one('blocked', 'no', 'denied', 'MIDI is blocked for this site'), one('closed', 'no', 'prompt', 'MIDI is not allowed yet'), one('waiting', 'wait', 'prompt', 'Choose Allow'), one('nomidi', 'none', '', 'This browser can’t use MIDI')]);
