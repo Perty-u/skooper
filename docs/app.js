@@ -10,7 +10,7 @@ const MODES = [['off', 'Off'], ['up', 'Up'], ['down', 'Down'], ['updown', 'Up an
 const RATES = [[4, '1/4'], [2, '1/8'], [4 / 3, '1/8T'], [1, '1/16'], [2 / 3, '1/16T'], [0.5, '1/32']];
 const SAVE = 'skooper-song';
 
-let D, bytes, node, ac, S, sel = 4, base = 48, mbase = 48, st = { pos: 0, play: false, rec: -1 }, loopOn = -1;
+let D, Z, bytes, node, ac, S, sel = 4, base = 48, mbase = 48, st = { pos: 0, play: false, rec: -1 }, loopOn = -1;
 const post = m => node && node.port.postMessage(m);
 const isDrum = i => S.tr[i].v >= 1000, vname = v => v >= 1000 ? D.kits[v - 1000] : D.sounds[v][1];
 const second = i => S.tr[i].w ?? null, tname = i => vname(S.tr[i].v) + (second(i) === null ? '' : ` + ${vname(second(i))}`); // a track can stack a second voice
@@ -23,8 +23,48 @@ const toast = t => { $('toast').textContent = t; $('toast').classList.add('on');
 const VER = new URL(document.currentScript.src).search; // index.html's ?v= goes on every file, so a reload never mixes old and new
 try {
   const get = async u => { const r = await fetch(u + VER); if (!r.ok) throw new Error(u); return r; };
-  [D, bytes] = await Promise.all([get('data.json').then(r => r.json()), get('engine.wasm').then(r => r.arrayBuffer())]);
+  [D, Z, bytes] = await Promise.all([get('data.json').then(r => r.json()), get('samples.json').then(r => r.json()), get('engine.wasm').then(r => r.arrayBuffer())]);
 } catch (e) { $('go').textContent = 'Start'; $('err').textContent = 'The sounds did not load. Check the connection and reload the page.'; return; }
+
+/* ---------- sampled voices ---------- */
+/* recordings of real instruments (samples.json, made by tools/samples.py). In the lists they follow the engine's own sounds and kits.
+ * Each one is a file that downloads the first time a track uses it, and the browser keeps it */
+const SMP = {}; // by voice number. g: which heading it goes under, f: the file, h: changes with the file, b: its size, s: seconds of sound, r: release
+Z.voices.forEach(v => { SMP[D.sounds.length] = v; D.sounds.push(['Sampled', v.n]); });
+Z.kits.forEach(v => { SMP[1000 + D.kits.length] = v; D.kits.push(v.n); });
+const SHELF = 'skooper-samples', small = matchMedia('(max-width:760px),(max-height:500px)').matches || navigator.deviceMemory <= 4; // phones keep them in mono, which takes half the memory
+const ROOM = (small ? 110 : 420) * 1e6, got = new Map(); // voice number: 'wait', 'bad' or the bytes of memory it takes. The one used last is at the end
+const shelf = async v => { // from what the browser kept, or else the web
+  const u = `samples/${v.f}.bin?h=${v.h}`; let c; try { c = await caches.open(SHELF); const r = await c.match(u); if (r) return await r.arrayBuffer(); } catch {}
+  const r = await fetch(u); if (!r.ok) throw new Error(u); const b = await r.arrayBuffer(); if (b.byteLength !== v.b) throw new Error('cut short');
+  try { for (const k of await c.keys()) if (k.url.includes(`/${v.f}.bin`)) await c.delete(k); await c.put(u, new Response(b.slice(0))); } catch {} // older versions go
+  return b;
+};
+const PAD = 1105; // some browsers leave in the silence that an MP3 starts with
+const unpack = async (buf, mono) => {
+  const n = new DataView(buf).getUint32(0, true), list = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), z = []; let size = 0;
+  for (const r of list) {
+    const a = await ac.decodeAudioData(buf.slice(4 + n + r.o, 4 + n + r.o + r.s)), l = a.getChannelData(0), q = a.numberOfChannels > 1 ? a.getChannelData(1) : l;
+    let i = 0; while (i < 3000 && Math.abs(l[i]) + Math.abs(q[i]) < .03) i++;
+    const skip = i > 700 ? PAD : 0, len = Math.min(r.n, a.length - skip), L = new Int16Array(len), R = mono || q === l ? null : new Int16Array(len);
+    if (R) for (let j = 0; j < len; j++) { L[j] = Math.max(-1, Math.min(1, l[j + skip])) * 32767; R[j] = Math.max(-1, Math.min(1, q[j + skip])) * 32767; } else for (let j = 0; j < len; j++) L[j] = Math.max(-1, Math.min(1, (l[j + skip] + q[j + skip]) / 2)) * 32767;
+    size += len * (R ? 4 : 2); z.push({ k: r.k, l: r.l, g: r.g, a: r.a || 0, e: r.e && r.e < len - 3 ? r.e : 0, L, R });
+  }
+  return { z, size };
+};
+const fetchVoice = async id => {
+  const v = SMP[id]; got.set(id, 'wait'); marks(); const slow = setTimeout(() => toast(`Getting ${v.n}, ${(v.b / 1e6).toFixed(1)} MB`), 350);
+  try {
+    const { z, size } = await unpack(await shelf(v), small); got.delete(id); got.set(id, size);
+    node.port.postMessage({ t: 'bank', id, z }, z.flatMap(r => r.R ? [r.L.buffer, r.R.buffer] : [r.L.buffer]));
+    if (S.tr[sel].v === id || S.tr[sel].w === id) { if (fetchVoice.hear) hear(); } fetchVoice.hear = false;
+  } catch (e) { console.warn(e); got.set(id, 'bad'); toast(`${v.n} didn’t load. Check the connection, then pick it again.`); }
+  clearTimeout(slow); marks(); tidy();
+};
+const inUse = id => S.tr.some(t => t.v === id || t.w === id);
+const tidy = () => { let sum = 0; for (const x of got.values()) if (x > 0) sum += x; for (const [id, x] of [...got]) if (sum > ROOM && x > 0 && !inUse(id)) { got.delete(id); post({ t: 'drop', id }); sum -= x; } };
+const stock = again => { if (node) for (const t of S.tr) for (const id of [t.v, t.w]) if (SMP[id]) { const x = got.get(id); if (x > 0) { got.delete(id); got.set(id, x); } else if (!x || again && x === 'bad') fetchVoice(id); } };
+const marks = () => { for (const b of $('voices').children) if (SMP[b.dataset.v]) { const x = got.get(+b.dataset.v), s = b.querySelector('span'); s.textContent = x === 'wait' ? 'loading' : x > 0 ? '' : x === 'bad' ? 'try again' : `${(SMP[b.dataset.v].b / 1e6).toFixed(1)} MB`; } };
 
 /* ---------- song ---------- */
 const track = (v, x) => ({ v, P: null, ev: [], vol: 80, mute: false, arp: { mode: 'off', rate: 2, oct: 1, hold: false }, ...x });
@@ -142,9 +182,9 @@ const keyFits = () => { const k = loopKey(); return !k || !S.nokey && S.key === 
 let match = true; try { const m = localStorage.getItem(MKEY); match = m === null ? !S.nokey : m === '1'; if (m === null && match && loopKey()) [S.key, S.minor] = [loopKey()[0], !!loopKey()[1]]; } catch {}
 const setMatch = v => { match = v; $('kmatch').checked = v; try { localStorage.setItem(MKEY, v ? '1' : '0'); } catch {} };
 $('kmatch').checked = match;
-const CATS = [...new Set(D.sounds.map(s => s[0])), 'Drum kits'];
-const inCat = c => c === 'Drum kits' ? D.kits.map((k, i) => [1000 + i, k]) : D.sounds.map((s, i) => [i, s[1], s[0]]).filter(x => x[2] === c);
-const catOf = v => v >= 1000 ? 'Drum kits' : D.sounds[v][0];
+const CATS = ['Sampled', ...new Set(D.sounds.map(s => s[0]).filter(c => c !== 'Sampled')), 'Drum kits'], KITS = D.kits.map((k, i) => [1000 + i, k]);
+const inCat = c => c === 'Drum kits' ? KITS.filter(x => !SMP[x[0]]) : [...D.sounds.map((s, i) => [i, s[1], s[0]]).filter(x => x[2] === c), ...c === 'Sampled' ? KITS.filter(x => SMP[x[0]]) : []];
+const catOf = v => SMP[v] ? 'Sampled' : v >= 1000 ? 'Drum kits' : D.sounds[v][0];
 /* slot: which of the track's two voices the list changes. adding: Stack is pressed and the second one isn't picked yet */
 let slot = 0, adding = false, shown = '';
 const inSlot = () => slot ? second(sel) : S.tr[sel].v;
@@ -178,23 +218,24 @@ const envr = el('button', 'b', '↺'); envr.setAttribute('aria-label', 'Back to 
 envr.onclick = () => { putEnv([null, null]); envShow(); post({ t: 'sync' }); hear(.5); toast(`${vname(inSlot())} is back to its own attack and release`); };
 const setVoice = (i, v) => {
   const dr = isDrum(i), t = S.tr[i]; t.v = v; t.en = keptEnv(v); if (isDrum(i) !== dr) { t.w = null; slot = 0; adding = false; }
-  post({ t: 'voice', i, v, en: t.en }); select(i); if (!dr) rehold();
+  post({ t: 'voice', i, v, en: t.en }); stock(); select(i); if (!dr) rehold();
 };
-const setSecond = v => { const en = S.tr[sel].wn = keptEnv(v); S.tr[sel].w = v; adding = false; post({ t: 'stack', i: sel, v, en }); draw(); keys(); picker(); save(); };
+const setSecond = v => { const en = S.tr[sel].wn = keptEnv(v); S.tr[sel].w = v; adding = false; post({ t: 'stack', i: sel, v, en }); stock(); draw(); keys(); picker(); save(); };
 /* a note to choose by while nothing else plays this track: one from the middle of its part, or the key's own */
 const hear = (d = .9) => {
   const t = S.tr[sel], ns = t.ev.map(e => e[1]).sort((a, b) => a - b), root = S.nokey ? 0 : S.key;
-  if (!live.size) post({ t: 'hear', i: sel, n: isDrum(sel) ? 36 : ns.length ? ns[ns.length >> 1] : (catOf(t.v) === 'Bass' ? 36 : 60) + root, d });
+  if (!live.size) post({ t: 'hear', i: sel, n: isDrum(sel) ? 36 : ns.length ? ns[ns.length >> 1] : (catOf(t.v) === 'Bass' || SMP[t.v]?.low ? 36 : 60) + root, d });
 };
 const voiceList = () => {
-  $('voices').replaceChildren(...inCat($('cat').value).map(([v, n]) => {
-    const b = el('button', 'row', n); b.dataset.v = v;
-    b.onclick = () => { if (slot) setSecond(v); else setVoice(sel, v); if (second(sel) !== null) hear(); };
-    return b;
+  let head = ''; const dr = isDrum(sel);
+  $('voices').replaceChildren(...inCat($('cat').value).filter(([v]) => !slot || v >= 1000 === dr).flatMap(([v, n]) => {
+    const b = el('button', 'row', n), g = SMP[v]?.g, top = g && g !== head ? [el('h3', '', head = g)] : []; b.dataset.v = v; if (g) b.append(el('span'));
+    b.onclick = () => { if (slot) setSecond(v); else setVoice(sel, v); if (second(sel) !== null) hear(); if (SMP[v]) { const x = got.get(v); if (x === 'bad') stock(true); if (!(x > 0)) fetchVoice.hear = true; } };
+    return [...top, b];
   }));
-  markVoice();
+  markVoice(); marks();
 };
-const markVoice = () => { const o = slot ? S.tr[sel].v : second(sel); for (const b of $('voices').children) { b.setAttribute('aria-current', +b.dataset.v === inSlot()); if (+b.dataset.v === o) b.dataset.o = slot ? 1 : 2; else delete b.dataset.o; } };
+const markVoice = () => { const o = slot ? S.tr[sel].v : second(sel); for (const b of $('voices').querySelectorAll('.row')) { b.setAttribute('aria-current', +b.dataset.v === inSlot()); if (+b.dataset.v === o) b.dataset.o = slot ? 1 : 2; else delete b.dataset.o; } };
 // the list and, only while there is something to stack, the two voices and the fader between them
 const picker = () => {
   const t = S.tr[sel], w = second(sel), on = adding || w !== null; if (!on) slot = 0;
@@ -203,13 +244,13 @@ const picker = () => {
   [...$('sks').children].forEach((b, k) => { const v = k ? w : t.v; b.textContent = v === null ? 'Pick one below' : vname(v); press(b, slot === k); b.setAttribute('aria-label', `Voice ${k + 1}: ${b.textContent}`); });
   if (!$('mix').matches(':active')) $('mix').value = t.b ?? 50; showMix(); envShow();
   // a second voice has to be the same kind as the first: a kit with a kit, a sound with a sound
-  const dr = isDrum(sel), cats = CATS.filter(c => !slot || (c === 'Drum kits') === dr), sig = [sel, slot, adding, inSlot(), cats.length, dr].join();
+  const dr = isDrum(sel), cats = CATS.filter(c => !slot || c === 'Sampled' || (c === 'Drum kits') === dr), sig = [sel, slot, adding, inSlot(), cats.length, dr].join();
   if (sig === shown) return markVoice();
   shown = sig; const was = $('cat').value, v = inSlot(), want = v === null ? was : catOf(v);
   $('cat').replaceChildren(...cats.map(c => new Option(c))); $('cat').value = cats.includes(want) ? want : cats[0]; voiceList();
 };
 const showMix = () => { const v = +$('mix').value, [a, b] = $('mxr').querySelectorAll('b'); a.textContent = 100 - v; b.textContent = v; $('mix').setAttribute('aria-valuetext', `${100 - v}% ${vname(S.tr[sel].v)}, ${v}% ${second(sel) === null ? '' : vname(second(sel))}`); };
-$('cat').onchange = () => { voiceList(); $('cat').blur(); };
+$('cat').onchange = () => { voiceList(); $('voices').scrollTop = 0; $('cat').blur(); };
 $('stk').onclick = () => {
   if (second(sel) !== null) { slot = 0; setSecond(null); toast('Back to one voice. Undo brings the stack back.'); return; }
   adding = !adding; slot = +adding; picker();
@@ -740,7 +781,7 @@ const tick = t => {
   R.forEach((r, i) => { r.ph.style.transform = `translateX(${x * r.lane.clientWidth}px)`; r.mi.style.transform = `scaleX(${Math.min(1, st.pk ? st.pk[i] : 0)})`; });
 };
 const heard = m => {
-  if (m.t === 'song') { S = { ...S, ...m.song }; owns = m.own; $('undo').disabled = !m.undo; draw(); keys(); picker(); save(); }
+  if (m.t === 'song') { S = { ...S, ...m.song }; owns = m.own; $('undo').disabled = !m.undo; stock(); draw(); keys(); picker(); save(); }
   if (m.t === 'st') {
     const ch = m.play !== st.play || m.rec !== st.rec || (m.pos < 0) !== (st.pos < 0);
     const same = m.on.length === lit.size && m.on.every(n => lit.has(n));
@@ -756,7 +797,7 @@ $('go').onclick = async () => {
     ac = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100, latencyHint: 'interactive' });
     ac.resume();
     await ac.audioWorklet.addModule('worklet.js' + VER);
-    const n = new AudioWorkletNode(ac, 'skoop', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { bytes } });
+    const n = new AudioWorkletNode(ac, 'skoop', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { bytes, meta: Object.fromEntries(Object.entries(SMP).map(([k, v]) => [k, { r: v.r }])) } });
     await new Promise((ok, no) => { n.onprocessorerror = no; n.port.onmessage = ok; });
     n.port.onmessage = e => heard(e.data);
     const g = ac.createGain(), l = ac.createDynamicsCompressor(); g.gain.value = 0.6; l.threshold.value = -6; l.knee.value = 4; l.ratio.value = 14; l.attack.value = 0.002; l.release.value = 0.12;

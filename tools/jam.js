@@ -31,7 +31,7 @@ const srv = http.createServer((q, r) => { const f = path.join('docs', q.url.spli
     await p.setInputFiles('#mli', f); await p.waitForTimeout(200); ok('opens a file', await p.locator('#mine .row').count() === 1);
     for (const [n, x] of [['broken', '{'], ['other', '{"song":{"tr":[]}}']]) { fs.writeFileSync(f, x); await p.setInputFiles('#mli', f); await p.waitForTimeout(150); ok(`refuses a ${n} file`, await p.locator('#mine .row').count() === 1 && (await p.textContent('#toast')).includes('isn’t a Skooper loop')); }
     const wild = { name: 'x', song: { bpm: 1e9, bars: 7, spb: 5, key: 'q', tr: [...Array(5)].map(() => ({ v: 1e6, P: Array(71).fill(1e9), ev: [[1, 2], ['a', 1, 1, 1], [0, 999, 999, 1]], arp: { mode: 'zap', rate: 0, oct: 99 } })) } };
-    fs.writeFileSync(f, JSON.stringify(wild)); await p.setInputFiles('#mli', f); await p.waitForTimeout(150); const w = await p.evaluate(() => JSON.parse(localStorage['skooper-loops'])[0].song); ok('tames odd values', w.bpm === 220 && w.bars === 4 && w.tr[0].v === 1036 && w.tr[0].ev.length === 1 && w.tr[0].arp.mode === 'off', w.tr[0]);
+    fs.writeFileSync(f, JSON.stringify(wild)); await p.setInputFiles('#mli', f); await p.waitForTimeout(150); const w = await p.evaluate(() => JSON.parse(localStorage['skooper-loops'])[0].song); ok('tames odd values', w.bpm === 220 && w.bars === 4 && w.tr[0].v === 1039 && w.tr[0].ev.length === 1 && w.tr[0].arp.mode === 'off', w.tr[0]);
     await p.click('#mlx');
 
     await p.click('#tracks .tr:nth-child(5) .num'); await slide(3, .5); await slide(7, .5); const was = (await S()).tr[4].fx; ok('slider reset is ready', was[2] > 40 && await p.isEnabled('#fxr')); await p.click('#fxr'); await p.waitForTimeout(150);
