@@ -53,8 +53,10 @@ const unpack = async (buf, mono) => {
   }
   return { z, size };
 };
+const coming = new Map(), due = new Set(); // what is on its way, and what the loop you picked is waiting for
+const getVoice = id => { const p = coming.get(id) || fetchVoice(id).finally(() => coming.delete(id)); coming.set(id, p); return p; };
 const fetchVoice = async id => {
-  const v = SMP[id]; got.set(id, 'wait'); marks(); const slow = setTimeout(() => toast(`Getting ${v.n}, ${(v.b / 1e6).toFixed(1)} MB`), 350);
+  const v = SMP[id]; got.set(id, 'wait'); marks(); const slow = setTimeout(() => { if (!due.has(id)) toast(`Getting ${v.n}, ${(v.b / 1e6).toFixed(1)} MB`); }, 350);
   try {
     const { z, size } = await unpack(await shelf(v), small); got.delete(id); got.set(id, size);
     node.port.postMessage({ t: 'bank', id, z }, z.flatMap(r => r.R ? [r.L.buffer, r.R.buffer] : [r.L.buffer]));
@@ -62,14 +64,14 @@ const fetchVoice = async id => {
   } catch (e) { console.warn(e); got.set(id, 'bad'); toast(`${v.n} didn’t load. Check the connection, then pick it again.`); }
   clearTimeout(slow); marks(); tidy();
 };
-const inUse = id => S.tr.some(t => t.v === id || t.w === id);
+const inUse = id => due.has(id) || S.tr.some(t => t.v === id || t.w === id);
 const tidy = () => { let sum = 0; for (const x of got.values()) if (x > 0) sum += x; for (const [id, x] of [...got]) if (sum > ROOM && x > 0 && !inUse(id)) { got.delete(id); post({ t: 'drop', id }); sum -= x; } };
-const stock = again => { if (node) for (const t of S.tr) for (const id of [t.v, t.w]) if (SMP[id]) { const x = got.get(id); if (x > 0) { got.delete(id); got.set(id, x); } else if (!x || again && x === 'bad') fetchVoice(id); } };
+const stock = again => { if (node) for (const t of S.tr) for (const id of [t.v, t.w]) if (SMP[id]) { const x = got.get(id); if (x > 0) { got.delete(id); got.set(id, x); } else if (!x || again && x === 'bad') getVoice(id); } };
 const marks = () => { for (const b of $('voices').children) if (SMP[b.dataset.v]) { const x = got.get(+b.dataset.v), s = b.querySelector('span'); s.textContent = x === 'wait' ? 'loading' : x > 0 ? '' : x === 'bad' ? 'try again' : `${(SMP[b.dataset.v].b / 1e6).toFixed(1)} MB`; } };
 
 /* ---------- song ---------- */
 const track = (v, x) => ({ v, P: null, ev: [], vol: 80, mute: false, arp: { mode: 'off', rate: 2, oct: 1, hold: false }, ...x });
-const fromLoop = l => ({ bpm: l.bpm, bars: 4, spb: l.spb, sw: l.sw, tr: [...l.tr.map(t => ({ ...t, mute: false })), null] });
+const fromLoop = l => ({ bpm: l.bpm, bars: l.bars || 4, spb: l.spb, sw: l.sw, tr: [...l.tr.map(t => ({ ...t, mute: false })), null] });
 const FIRST = D.loops.findIndex(l => l.n === 'Indie electro'); // the loop a new visitor starts with
 // track 5, the one you play, starts empty with the same VOX LEAD as the loop's melody
 const lead = l => { const v = D.sounds.findIndex(s => s[1] === 'VOX LEAD'); return track(v, { P: l.tr.find(t => t && t.v === v)?.P.slice() ?? null }); };
@@ -85,12 +87,12 @@ const num = (x, lo, hi, d) => Number.isFinite(x) ? Math.min(hi, Math.max(lo, x))
 const cleanEnv = e => [0, 1].map(k => Number.isFinite(e?.[k]) ? Math.round(num(e[k], 0, 127)) : null);
 const cleanSong = o => { // a file can hold anything, so take only what fits
   if (!o || !Array.isArray(o.tr) || o.tr.length !== 5) throw new Error('not a loop');
-  const spb = o.spb === 12 ? 12 : 16, bars = [1, 2, 4, 8].includes(o.bars) || Number.isInteger(o.bars) && o.bars > 8 && o.bars <= 400 ? o.bars : 4; // more than 8: a song from a MIDI file
+  const spb = o.spb === 12 ? 12 : 16, bars = [1, 2, 4, 8].includes(o.bars) || Number.isInteger(o.bars) && o.bars > 8 && o.bars <= 400 ? o.bars : 4; // more than 16: a song from a MIDI file
   return { bpm: Math.round(num(o.bpm, 40, 220, 120)), bars, spb, sw: num(o.sw, 0, 100, 0), key: Math.round(num(o.key, 0, 11, 0)), minor: !!o.minor, nokey: !!o.nokey && !o.steps, steps: !!o.steps, chord: 'off', tr: o.tr.map(t => {
     const known = x => x < 1000 && x >= D.sounds.length ? 0 : x, v = known(Math.round(num(t?.v, 0, 999 + D.kits.length, 0))), a = t?.arp || {};
     const w = Number.isFinite(t?.w) ? known(Math.round(num(t.w, 0, 999 + D.kits.length))) : null;
     return {
-      v, w: w !== null && w >= 1000 === v >= 1000 ? w : null, en: cleanEnv(t?.en), wn: cleanEnv(t?.wn), b: Math.round(num(t?.b, 0, 100, 50)), mute: !!t?.mute, vol: num(t?.vol, 0, 100, 80),
+      v, w: w !== null && w >= 1000 === v >= 1000 ? w : null, en: cleanEnv(t?.en), wn: cleanEnv(t?.wn), b: Math.round(num(t?.b, 0, 100, 50)), mute: !!t?.mute, vol: num(t?.vol, 0, 100, 80), lv: num(t?.lv, -24, 12, 0),
       P: Array.isArray(t?.P) && t.P.length >= 71 ? t.P.slice(0, 71).map(x => Math.round(num(x, -128, 127, 0))) : null,
       fx: [...Array(8)].map((_, k) => Math.round(num(t?.fx?.[k], k === 1 ? -100 : 0, k === 7 ? 4 : 100, 0))),
       ev: (Array.isArray(t?.ev) ? t.ev : []).slice(0, 8000).filter(e => Array.isArray(e) && e.length >= 4 && e.every(Number.isFinite) && e[0] >= 0 && e[0] < Math.max(8, bars) * spb).map(e => [e[0], Math.round(num(e[1], 0, 127)), Math.round(num(e[2], 1, 127)), num(e[3], 0.05, 8 * spb)]),
@@ -101,7 +103,7 @@ const cleanSong = o => { // a file can hold anything, so take only what fits
 const cleanName = n => String(n ?? '').replace(/\s+/g, ' ').trim().slice(0, 30) || 'My loop';
 try { for (const l of JSON.parse(localStorage.getItem(MYKEY)) || []) try { mine.push({ id: String(l.id), n: cleanName(l.n), song: cleanSong(l.song) }); } catch {} } catch {}
 const keepMine = list => { try { localStorage.setItem(MYKEY, JSON.stringify(list)); mine = list; myList(); return true; } catch { toast('This browser has no room left to save. Delete a loop first.'); return false; } };
-const playMine = l => { panic(); loopOn = l.id; post({ t: 'load', song: l.song, play: true, mark: true, stop: l.song.bars > 8 }); toast(`${l.n} loaded on all 5 tracks`); };
+const playMine = l => { panic(); hush(); loopOn = l.id; post({ t: 'load', song: l.song, play: true, mark: true, stop: l.song.bars > 16 }); toast(`${l.n} loaded on all 5 tracks`); };
 const myList = () => {
   $('mine').replaceChildren(...mine.length ? [el('h3', '', 'My loops')] : [], ...mine.map(l => {
     const b = el('button', 'row', l.n); b.append(el('span', 'bp', l.song.bpm)); b.dataset.i = l.id; b.setAttribute('aria-current', l.id === loopOn);
@@ -157,7 +159,7 @@ $('mff').onsubmit = e => {
     return track(p.drum ? 1000 + D.kits.indexOf(n) : D.sounds.findIndex(s => s[1] === n), { ev });
   }), [key, minor] = MidiFile.keyOf(at.filter(p => p).length ? at.filter(p => p) : mf.parts), five = S.tr[4];
   if (!tr.some(t => t.ev.length)) return toast('There are no notes there. Pick another part or another bar.');
-  const l = addLoop(freeName(mf.n), cleanSong({ bpm: mf.bpm, bars: len || [1, 2, 4, 8].find(x => x >= mf.bars) || mf.bars, spb, sw: 0, key, minor: !!minor, tr: [...tr, { ...five, ev: [] }] }));
+  const l = addLoop(freeName(mf.n), cleanSong({ bpm: mf.bpm, bars: len || [1, 2, 4, 8, 16].find(x => x >= mf.bars) || mf.bars, spb, sw: 0, key, minor: !!minor, tr: [...tr, { ...five, ev: [] }] }));
   if (l) { $('mf').close(); playMine(l); showLoop(); }
 };
 $('mli').onchange = async e => {
@@ -168,13 +170,25 @@ const openFile = async f => {
 };
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer?.files[0]; if (f) openFile(f); });
+/* a loop with sampled voices waits until they are here. What plays now carries on, and the loop then comes in complete */
+let picked = -1, turnNo = 0;
+const hush = () => { turnNo++; picked = -1; due.clear(); for (const b of $('loops').querySelectorAll('[aria-busy]')) b.removeAttribute('aria-busy'); }; // something else was picked
+const ready = async (i, go) => {
+  hush(); const l = D.loops[i], need = [...new Set(l.tr.flatMap(t => [t.v, t.w]))].filter(v => SMP[v] && !(got.get(v) > 0)); if (!need.length || !node) return go();
+  const me = turnNo; picked = i; for (const t of l.tr) for (const v of [t.v, t.w]) if (SMP[v]) due.add(v);
+  const mb = need.reduce((a, v) => a + SMP[v].b, 0) / 1e6, slow = setTimeout(() => { if (me === turnNo) toast(`${l.n} starts when its sounds are here (${mb.toFixed(1)} MB)`); }, 350);
+  $('loops').querySelector(`.row[data-i="${i}"]`).setAttribute('aria-busy', true);
+  await new Promise(r => setTimeout(r, 150)); if (me === turnNo) await Promise.all(need.map(getVoice)); clearTimeout(slow); // stepping quickly through the list downloads nothing
+  if (me !== turnNo) return;
+  go(); hush(); if (need.some(v => got.get(v) === 'bad')) toast(`Some sounds of ${l.n} didn’t load. Check the connection, then pick it again.`);
+};
 D.loops.forEach((l, i) => {
   const g = D.groups.find(g => g[1] === i);
   if (g) $('loops').append(el('h3', '', g[0]));
   const b = el('button', 'row', l.n), kn = l.k && NOTE[l.k[0]]; // k: the key, only on loops where it is clear
   if (kn) { const k = el('span', 'ky', kn); k.append(el('i', 'kl', l.k[1] ? ' minor' : ' major'), el('i', 'ks', l.k[1] ? 'm' : '')); b.append(k); }
   b.append(el('span', 'bp', l.bpm)); b.setAttribute('aria-label', `${l.n}, ${kn ? `${kn} ${l.k[1] ? 'minor' : 'major'}, ` : ''}${l.bpm} BPM`); if (kn) b.title = `${kn} ${l.k[1] ? 'minor' : 'major'}`; b.dataset.i = i;
-  b.onclick = () => { loopOn = i; const k = match ? { key: l.k[0], minor: !!l.k[1], nokey: false } : {}; Object.assign(S, k); post({ t: 'load', song: { ...fromLoop(l), ...k }, play: true, mark: true }); toast(`${l.n} loaded on tracks 1 to 4`); if (match) { rehold(); label(); } };
+  b.onclick = () => ready(i, () => { loopOn = i; const k = match ? { key: l.k[0], minor: !!l.k[1], nokey: false } : {}; Object.assign(S, k); post({ t: 'load', song: { ...fromLoop(l), ...k }, play: true, mark: true }); toast(`${l.n} loaded on tracks 1 to 4`); if (match) { rehold(); label(); } });
   $('loops').append(b);
 });
 /* the Match box: Key follows the loop you load */
@@ -218,7 +232,7 @@ const ER = ['Attack', 'Release'].map((n, k) => {
 const envr = el('button', 'b', '↺'); envr.setAttribute('aria-label', 'Back to the voice’s own attack and release'); envr.title = 'Back to the voice’s own'; $('env').append(envr);
 envr.onclick = () => { putEnv([null, null]); envShow(); post({ t: 'sync' }); hear(.5); toast(`${vname(inSlot())} is back to its own attack and release`); };
 const setVoice = (i, v) => {
-  const dr = isDrum(i), t = S.tr[i]; t.v = v; t.en = keptEnv(v); if (isDrum(i) !== dr) { t.w = null; slot = 0; adding = false; }
+  const dr = isDrum(i), t = S.tr[i]; t.v = v; t.lv = 0; t.en = keptEnv(v); if (isDrum(i) !== dr) { t.w = null; slot = 0; adding = false; }
   post({ t: 'voice', i, v, en: t.en }); stock(); select(i); if (!dr) rehold();
 };
 const setSecond = v => { const en = S.tr[sel].wn = keptEnv(v); S.tr[sel].w = v; adding = false; post({ t: 'stack', i: sel, v, en }); stock(); draw(); keys(); picker(); save(); };
@@ -320,8 +334,8 @@ const draw = () => {
     paint(i);
   });
   if (document.activeElement !== $('bpm')) $('bpm').value = S.bpm;
-  let far = 0; for (const t of S.tr) for (const e of t.ev) if (e[0] > far) far = e[0]; far = Math.max(S.bars, Math.ceil((far + .05) / S.spb)); // a song longer than 8 bars gets a button of its own
-  const all = $('bars').lastChild; all.hidden = far <= 8; $('bars').parentNode.classList.toggle('long', far > 8); if (far > 8) { all.dataset.v = far; all.textContent = far; all.setAttribute('aria-label', `The whole song, ${far} bars`); }
+  let far = 0; for (const t of S.tr) for (const e of t.ev) if (e[0] > far) far = e[0]; far = Math.max(S.bars, Math.ceil((far + .05) / S.spb)); // a song longer than 16 bars gets a button of its own
+  const all = $('bars').lastChild; all.hidden = far <= 16; $('bars').parentNode.classList.toggle('long', far > 16); if (far > 16) { all.dataset.v = far; all.textContent = far; all.setAttribute('aria-label', `The whole song, ${far} bars`); }
   for (const b of $('bars').children) press(b, +b.dataset.v === S.bars);
   $('call').disabled = !S.tr.some(t => t.ev.length);
   for (const b of $('loops').querySelectorAll('.row')) b.setAttribute('aria-current', b.dataset.i === String(loopOn));
@@ -363,7 +377,7 @@ const drawFx = () => {
 
 /* ---------- transport ---------- */
 const seg = (id, list, fn) => $(id).append(...list.map(([v, n, s]) => { const b = two(el('button'), n, s); b.dataset.v = v; b.onclick = () => fn(v); return b; }));
-seg('bars', [1, 2, 4, 8].map(x => [x, x]), v => post({ t: 'bars', v }));
+seg('bars', [1, 2, 4, 8, 16].map(x => [x, x]), v => post({ t: 'bars', v }));
 { const b = el('button'); b.hidden = true; b.onclick = () => post({ t: 'bars', v: +b.dataset.v }); $('bars').append(b); }
 const bpm = v => { S.bpm = Math.min(220, Math.max(40, Math.round(v) || S.bpm)); $('bpm').value = S.bpm; post({ t: 'bpm', v: S.bpm }); save(); };
 for (const [id, d] of [['tdn', -1], ['tup', 1]]) {
@@ -377,7 +391,7 @@ let taps = [];
 $('tap').onpointerdown = () => { const n = performance.now(); if (n - taps[taps.length - 1] > 2000) taps = []; taps.push(n); taps = taps.slice(-5); if (taps.length > 1) bpm(60000 * (taps.length - 1) / (n - taps[0])); };
 $('play').onclick = $('pp').onclick = () => post({ t: 'play' });
 $('pr').onclick = () => post({ t: 'rec', i: sel });
-$('undo').onclick = () => post({ t: 'undo' });
+$('undo').onclick = () => { hush(); post({ t: 'undo' }); };
 const phone = matchMedia('(max-width:760px)'), topRow = document.querySelector('.top');
 const seat = () => { // on phones Clear all sits with the loops, and the boat rides on the piano keys
   (phone.matches ? $('lsave').parentNode : topRow).append($('call')); (phone.matches ? $('kb') : $('chords')).before($('boat'));
@@ -385,11 +399,11 @@ const seat = () => { // on phones Clear all sits with the loops, and the boat ri
 seat(); phone.onchange = () => { seat(); showLoop(); };
 const showLoop = () => { const r = $('loops').querySelector(`[data-i="${loopOn}"]`); if (r) { const a = r.getBoundingClientRect(), b = $('loops').getBoundingClientRect(); if (phone.matches) $('loops').scrollLeft += a.left - b.left - 40; else $('loops').scrollTop += a.top - b.top - 34; } }; // show the loaded loop in the list
 showLoop();
-$('call').onclick = () => { loopOn = -1; post({ t: 'clearall' }); toast('All 5 tracks cleared. Undo brings them back.'); };
+$('call').onclick = () => { hush(); loopOn = -1; post({ t: 'clearall' }); toast('All 5 tracks cleared. Undo brings them back.'); };
 let clk = false;
 $('click').onclick = () => { clk = !clk; press($('click'), clk); post({ t: 'click', v: clk }); };
 $('reset').onclick = () => { // back to what a new visitor gets; Undo brings the old song back
-  panic(); setMatch(true); S = { ...fresh(), steps: false }; loopOn = FIRST; base = mbase = 48; taps = [];
+  panic(); hush(); setMatch(true); S = { ...fresh(), steps: false }; loopOn = FIRST; base = mbase = 48; taps = [];
   if (clk) $('click').click();
   $('snap').value = '1'; post({ t: 'snap', v: 1 });
   post({ t: 'load', song: S, mark: true, stop: true }); select(4); label(); showLoop(); save();
@@ -665,7 +679,7 @@ $('mcx').onclick = () => $('mc').close();
  * to Cowbell at the bottom right. Bank B, top row: mute tracks 1 to 5, the loop before, the next loop, Undo. Bottom row: pick tracks 1 to 5 */
 const PADS = 36, PADS2 = 52, padLane = n => LANES[n >= PADS + 8 ? n - PADS - 8 : n - PADS + 8][0];
 const stepLoop = d => {
-  const now = D.loops[loopOn] ? loopOn : d > 0 ? -1 : 0, r = $('loops').querySelector(`.row[data-i="${(now + d + D.loops.length) % D.loops.length}"]`), c = $('loops'), a = r.getBoundingClientRect(), b = c.getBoundingClientRect();
+  const now = picked >= 0 ? picked : D.loops[loopOn] ? loopOn : d > 0 ? -1 : 0, r = $('loops').querySelector(`.row[data-i="${(now + d + D.loops.length) % D.loops.length}"]`), c = $('loops'), a = r.getBoundingClientRect(), b = c.getBoundingClientRect();
   r.click(); c.scrollTop += a.top - b.top - (b.height - a.height) / 2; c.scrollLeft += a.left - b.left - (b.width - a.width) / 2; // only the list scrolls, never the page
 };
 const padB = n => {
