@@ -19,9 +19,9 @@ if (!isMainThread) {
       if (JSON.stringify(last.own[0][0]) !== `[0,${v.r}]`) bad.push(last.own[0]);
       const ks = z.map(r => Math.round(r.k)), lo = Math.min(...ks), hi = Math.min(...[Math.max(...ks), 96]);
       for (let n = lo; n <= hi; n += 5) {
-        on(n); const o = run(.8), a = o.subarray(4410); if (rms(o) < .03 || rms(o) > .3) bad.push(['level', n, rms(o)]); off(n); run(.5); if (n < 33 || n > 84) continue; // how far from in tune, where it can be told
+        on(n); const o = run(.8), a = o.subarray(4410); if (rms(o) < .03 || rms(o) > .3) bad.push(['level', n, rms(o)]); off(n); run(.5); if (n < 33 || n > 84) continue; // how far from in tune, where it can be told. A section's players spread around the note, a banjo's is over at once, and a bell's overtones aren't those of a string
         let best = [-1]; for (let ct = -50; ct <= 50; ct += 5) { let p = 0; for (let h = 1; h < 4; h++) { const w = 2 * Math.PI * 440 * 2 ** ((n - 69 + ct / 100) / 12) * h / 44100; let re = 0, im = 0; for (let i = 0; i < a.length; i++) { const q = a[i] * (.5 - .5 * Math.cos(2 * Math.PI * i / a.length)); re += q * Math.cos(w * i); im += q * Math.sin(w * i); } p += Math.hypot(re, im); } if (p > best[0]) best = [p, ct]; }
-        if (Math.abs(best[1]) > 15) bad.push(['tuning', n, best[1]]);
+        if (Math.abs(best[1]) > (/SECT|BANJO/.test(v.n) ? 30 : 15) && v.f !== 'tubularbells') bad.push(['tuning', n, best[1]]);
       }
       if (z.some(r => r.e)) { on(60); run(1); let a = 9, b = 0; for (let i = 0; i < 12; i++) { const x = rms(run(.5)); a = Math.min(a, x); b = Math.max(b, x); } if (b > a * 1.7) bad.push(['uneven', a, b]); off(60); }
       run(.1); off(60); run(3); if (rms(run(.1)) > 1e-4) bad.push('rings on'); on(60, 30); const soft = rms(run(.4)); off(60); run(1); on(60, 120); if (rms(run(.4)) < soft * 2) bad.push('no louder when played harder'); off(60); run(1);

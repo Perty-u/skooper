@@ -8,7 +8,7 @@ Use Chrome or Edge on a computer or an Android phone. Plug the keyboard in by US
 
 - Five tracks that share one clock, each with record, clear, mute, volume and its own voice or drum kit, or two stacked ones with a blend fader
 - Attack and release for every voice but the drum kits. Each voice remembers what you set
-- 22 sampled instruments and 3 sampled drum kits, recorded from real ones, in a Sampled list of their own. Each downloads once, when you pick it (0.2 to 3.7 MB), and then stays in the browser
+- 45 sampled instruments and 3 sampled drum kits, recorded from real ones, in a Sampled list of their own. Each downloads once, when you pick it (0.2 to 3.7 MB), and then stays in the browser
 - Records a sound with the microphone, trims it, finds its note and spreads it over the keys. The samples stay in the browser
 - 43 loop packs, with effects set to suit each genre. 24 of them are 16 bars long and use sampled instruments; the others are 4 bars. They fill tracks 1 to 4 and leave track 5 for you
 - Opens MIDI files (.mid) from your device and spreads the parts over tracks 1 to 4. They stay in the browser
