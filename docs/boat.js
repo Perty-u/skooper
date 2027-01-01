@@ -37,9 +37,10 @@ const Boat = cv => {
   const jump = () => { if (fishes.length > 3) return; const d = Math.random() < .5 ? -1 : 1, x = W * rnd(.9, .1), y = hz + (H - hz) * rnd(.85, .4), v = Math.sqrt(2 * H * 1.6 * H * rnd(.32, .18)); fishes.push({ x, y, y0: y, u: d * v * .4, v: -v, col: ['#ff8a3c', '#5fe9ff', '#ffd24a', '#ff5fa8'][Math.random() * 4 | 0] }); splash(x, y, 4); };
   const burst = (n, big, bx, by) => { // over the boat: the mast ends at a quarter of the height
     if (sparks.length > 420) return;
-    const x = bx !== undefined ? bx / unit() : cx + W * .34 * (clamp((n - 36) / 60, 0, 1) * 2 - 1) + rnd(-1, 1) * W * .04, y = by !== undefined ? by / unit() : H * (big ? rnd(.19, .11) : rnd(.2, .06)), hue = (n % 12 + 12) % 12 * 30, m = big ? 26 : 9, sp = H * (big ? .4 : .18), two = Math.random() < .5;
-    for (let i = 0; i < m; i++) { const a = TAU * i / m + rnd(.15), s = sp * (big && two && i % 2 ? .5 : 1) * rnd(1.1, .85); sparks.push({ x, y, u: Math.cos(a) * s * 1.15, v: Math.sin(a) * s, g: H * .12, drag: 1.9, a: 0, d: (big ? 1.5 : .8) * rnd(1.1, .8), col: `hsl(${hue + (i % 2 ? 26 : 0)} 100% ${i % 3 ? 62 : 80}%)`, air: true, tail: big }); }
-    glow.push({ x, col: `hsl(${hue} 95% 60%)`, a: 0, d: big ? 1.4 : .7 }); glow = glow.slice(-10); if (big) spin += (n < 60 ? -1 : 1) * .24;
+    let x = bx !== undefined ? bx / unit() : cx + W * .34 * (clamp((n - 36) / 60, 0, 1) * 2 - 1) + rnd(-1, 1) * W * .04, y = by !== undefined ? by / unit() : H * (big ? rnd(.19, .11) : rnd(.2, .06)), hue = (n % 12 + 12) % 12 * 30, m = big ? 24 : 8, sp = H * (big ? .42 : .18);
+    if (big && bx === undefined) { const near = glow.filter(g => g.big && g.a < .5), gap = H * .36; for (const d of [0, 1, -1, 2, -2, 3, -3]) { const z = x + d * gap; if (z > W * .05 && z < W * .95 && near.every(g => Math.abs(g.x - z) > gap * .8)) { x = z; break; } } } // a chord opens side by side, not on top of itself
+    for (let i = 0; i < m; i++) { const a = TAU * i / m, inner = big && i % 2, s = sp * (inner ? .55 : 1); sparks.push({ x, y, x0: x, y0: y, u: Math.cos(a) * s, v: Math.sin(a) * s, g: H * .06, drag: 1.9, a: 0, d: big ? 1.5 : .8, col: `hsl(${hue} 100% ${inner ? 82 : 62}%)`, air: true, tail: big }); } // even spokes from one centre, all in one colour, so it opens as a round flower
+    glow.push({ x, big, col: `hsl(${hue} 95% 60%)`, a: 0, d: big ? 1.4 : .7 }); glow = glow.slice(-10); if (big) spin += (n < 60 ? -1 : 1) * .24;
   };
   const SUN = [[214, 176, 48], [201, 122, 32], [196, 84, 24], [186, 74, 110]], MOON = [[255, 255, 255], [170, 210, 255], [110, 130, 230], [150, 90, 200]];
   // s: where the loop is (0 to 1), whether it plays, its bars, how loud it is, and whether chords are on
@@ -53,8 +54,8 @@ const Boat = cv => {
     const night = turn % 2 === 1, r = Math.max(6, Math.round(H * (night ? .13 : .21))), mx = Math.round(W * (.06 + .88 * x01)), my = Math.round(hz + r * .15 - Math.sin(Math.PI * x01) * hz * (night ? .62 : .32)), ph = (((turn >> 1) + 2) % 8 + .5) / 8, k = Math.cos(ph * TAU);
     for (let j = -r; j <= r && my + j < hz; j++) { const w = Math.sqrt(r * r + r - j * j), a = !night || ph >= .5 ? -w : w * k, z = !night || ph < .5 ? w : -w * k; if (night) px(mx - w, my + j, Math.round(w * 2), 1, '#15163a'); if (z - a >= 1) px(mx + a, my + j, Math.round(z - a), 1, ramp(night ? MOON : SUN, (j + r) / (r * 2))); }
     for (const p of sparks) if (p.air) { // fireworks, behind the boat
-      p.a += dt; const q = Math.exp(-p.drag * dt); p.u *= q; p.v = p.v * q + p.g * dt; p.x += p.u * dt; p.y += p.v * dt; if (p.a > p.d * .65 && Math.random() < .45 || p.y > hz) continue;
-      if (p.tail && p.a < p.d * .6) { c.globalAlpha = .45; px(p.x - p.u * .07, p.y - p.v * .07, 1, 1, p.col); px(p.x - p.u * .13, p.y - p.v * .13, 1, 1, p.col); c.globalAlpha = 1; } const e = p.tail && H > 90 && p.a < p.d * .7 ? 2 : 1; px(p.x, p.y, e, e, p.col);
+      p.a += dt; const q = Math.exp(-p.drag * dt); p.u *= q; p.v = p.v * q + p.g * dt; p.x += p.u * dt; p.y += p.v * dt; if (p.y > hz) continue; c.globalAlpha = clamp((p.d - p.a) / (p.d * .35), 0, 1);
+      if (p.tail) { const k = clamp(.12 + p.a * .5, 0, .9), q = c.globalAlpha; c.globalAlpha = q * .6; line([p.x0 + (p.x - p.x0) * k, p.y0 + (p.y - p.y0) * k], [p.x, p.y], p.col); c.globalAlpha = q; } const e = p.tail && H > 90 && p.a < p.d * .7 ? 2 : 1; px(p.x, p.y, e, e, p.col); c.globalAlpha = 1;
     }
     for (let i = 0; i + 1 < shore.length; i++) line(shore[i], shore[i + 1], mix([74, 52, 190], [54, 140, 220], shore[i][0] / W));
     // the water: lines that roll towards you, crossed by dashes that spread from the horizon
