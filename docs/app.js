@@ -22,17 +22,10 @@ const toast = t => { $('toast').textContent = t; $('toast').classList.add('on');
 
 const VER = new URL(document.currentScript.src).search; // index.html's ?v= goes on every file, so a reload never mixes old and new
 document.querySelectorAll('.rev').forEach(e => e.textContent = VER.replace(/^\?v=(\d+)$/, 'Rev $1')); // tools/rev.js raises it
-{ // the title card: the boat at night, under the moon and fireworks, until you press Start
-  const cv = document.getElementById('sc'), b = Boat(cv), at = { play: true, x: .77, bars: 1, loud: .2 }, still = matchMedia('(prefers-reduced-motion:reduce)').matches;
-  const fire = (x, y) => b.note(36 + Math.random() * 48 | 0, true, x * cv.clientWidth, y * cv.clientHeight);
-  b.light = 5; b.draw(0, at, true); fire(.22, .2); fire(.42, .14); for (let t = 50; t <= 400; t += 50) b.draw(t, at, true);
-  let last = 0, next = 1200; const go = t => { if (!cv.isConnected) return; requestAnimationFrame(go); if (t - last < 33) return; last = t; if (t > next) { next = t + 350 + Math.random() * 700; fire(.08 + Math.random() * .84, .1 + Math.random() * .14); } b.draw(t, at); };
-  if (!still) requestAnimationFrame(go);
-}
 try {
   const get = async u => { const r = await fetch(u + VER); if (!r.ok) throw new Error(u); return r; };
   [D, bytes] = await Promise.all([get('data.json').then(r => r.json()), get('engine.wasm').then(r => r.arrayBuffer())]);
-} catch (e) { $('go').textContent = 'Start'; $('err').textContent = 'The sounds did not load. Check the connection and reload the page.'; return; }
+} catch (e) { $('go').textContent = 'The sounds did not load. Check the connection and reload the page.'; return; }
 
 /* ---------- song ---------- */
 const track = (v, x) => ({ v, P: null, ev: [], vol: 80, mute: false, arp: { mode: 'off', rate: 2, oct: 1, hold: false }, ...x });
@@ -758,25 +751,27 @@ const heard = m => {
     if (ch || m.pos < 0) R.forEach((r, i) => { const on = m.rec === i; press(r.rec, on); r.r.classList.toggle('rc', on); if (on) m.pos < 0 ? two(r.rec, 'In ' + Math.ceil(-m.pos / 4)) : two(r.rec, 'Stop rec', 'Stop'); else two(r.rec, 'Record', 'Rec'); });
   }
 };
-$('go').onclick = async () => {
-  $('go').disabled = true; $('go').textContent = 'Starting…';
+/* The page opens straight into the app. Browsers keep sound off until a tap or a key, so the first one anywhere turns it on and takes the note away */
+const wakeUp = () => ac?.resume().catch(() => {}), FIRSTS = ['pointerdown', 'pointerup', 'click', 'keydown'];
+const sounding = () => { if (ac?.state !== 'running' || !node) return; $('start')?.remove(); for (const f of FIRSTS) removeEventListener(f, wakeUp, true); };
+for (const f of FIRSTS) addEventListener(f, wakeUp, true);
+const begin = async () => {
   try {
-    ac = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100, latencyHint: 'interactive' });
-    ac.resume();
+    ac = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100, latencyHint: 'interactive' }); ac.onstatechange = sounding;
     await ac.audioWorklet.addModule('worklet.js' + VER);
     const n = new AudioWorkletNode(ac, 'skoop', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { bytes } });
+    const g = ac.createGain(), l = ac.createDynamicsCompressor(); g.gain.value = 0.6; l.threshold.value = -6; l.knee.value = 4; l.ratio.value = 14; l.attack.value = 0.002; l.release.value = 0.12;
+    n.connect(g).connect(l).connect(ac.destination); $('go').disabled = false; $('go').textContent = 'Tap anywhere for sound';
     await new Promise((ok, no) => { n.onprocessorerror = no; n.port.onmessage = ok; });
     n.port.onmessage = e => heard(e.data);
-    const g = ac.createGain(), l = ac.createDynamicsCompressor(); g.gain.value = 0.6; l.threshold.value = -6; l.knee.value = 4; l.ratio.value = 14; l.attack.value = 0.002; l.release.value = 0.12;
-    n.connect(g).connect(l).connect(ac.destination);
     node = n; window.skooper = { get song() { return S; }, get state() { return st; }, midiMsg, ac, boat };
     post({ t: 'load', song: S }); post({ t: 'sel', i: sel });
     const lat = () => post({ t: 'lat', v: (ac.baseLatency || 0) + (ac.outputLatency || 0) }); lat(); setInterval(lat, 2000);
-    $('start').remove(); midi();
+    sounding(); midi();
     const wake = () => navigator.wakeLock?.request('screen').catch(() => {}); wake();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { wake(); ac.resume(); } });
-  } catch (e) { $('go').disabled = false; $('go').textContent = 'Try again'; $('err').textContent = 'The sound could not start in this browser. Try an up to date Chrome.'; console.error(e); }
+  } catch (e) { $('go').disabled = true; $('go').textContent = 'The sound could not start in this browser. Try an up to date Chrome.'; console.error(e); }
 };
 myList(); select(sel); label(); requestAnimationFrame(tick);
-$('go').disabled = false; $('go').textContent = 'Start';
+begin();
 })();
