@@ -277,7 +277,7 @@ class Core {
     this.post = post; this.meta = meta; this.banks = new Map();
     const m = new WebAssembly.Module(bytes);
     this.t = [];
-    for (let i = 0; i < 5; i++) this.t.push({ e: new Stack(s => s ? new Sampler(this.banks, meta) : new Engine(m)), v: 0, P: null, w: null, b: 50, en: OWNENV, wn: OWNENV, ev: [], vol: 80, mute: false, arp: { mode: 'off', rate: 2, oct: 1, hold: false }, g: 0, pk: 0, cnt: new Map(), offs: [], keys: new Map(), held: [], down: 0, ai: 0, rec: null, fx: NOFX, filter: new Filter(), stut: new Stutter(), buf: new Float32Array(64) });
+    for (let i = 0; i < 5; i++) this.t.push({ e: new Stack(s => s ? new Sampler(this.banks, meta) : new Engine(m)), v: 0, lv: 0, P: null, w: null, b: 50, en: OWNENV, wn: OWNENV, ev: [], vol: 80, mute: false, arp: { mode: 'off', rate: 2, oct: 1, hold: false }, g: 0, pk: 0, cnt: new Map(), offs: [], keys: new Map(), held: [], down: 0, ai: 0, rec: null, fx: NOFX, filter: new Filter(), stut: new Stutter(), buf: new Float32Array(64) });
     for (const t of this.t) t.e.meta = meta;
     this.s = { bpm: 120, bars: 4, spb: 16, sw: 0, key: 0, minor: false, nokey: false, chord: 'off' };
     this.play = false; this.pos = 0; this.free = 0; this.rec = -1; this.sel = 0; this.snap = 1; this.click = false;
@@ -287,7 +287,7 @@ class Core {
 
   /* ---- song state ---- */
   song() {
-    return { ...this.s, tr: this.t.map(t => ({ v: t.v, P: t.P, w: t.w, b: t.b, en: t.en, wn: t.wn, ev: t.ev.map(e => [e.p, e.n, e.v, e.d]), vol: t.vol, mute: t.mute, arp: { ...t.arp }, fx: t.fx })) };
+    return { ...this.s, tr: this.t.map(t => ({ v: t.v, lv: t.lv, P: t.P, w: t.w, b: t.b, en: t.en, wn: t.wn, ev: t.ev.map(e => [e.p, e.n, e.v, e.d]), vol: t.vol, mute: t.mute, arp: { ...t.arp }, fx: t.fx })) };
   }
   send() { this.post({ t: 'song', song: this.song(), undo: this.undo.length, own: this.t.map(t => t.e.own) }); }
   mark() { this.undo.push(this.song()); if (this.undo.length > 20) this.undo.shift(); }
@@ -300,6 +300,7 @@ class Core {
       const t = this.t[i];
       this.quiet(t); t.fx = NOFX.map((d, k) => q.fx?.[k] ?? d); t.e.fx = t.fx; t.en = q.en || OWNENV;
       if (q.v !== t.v || q.P || t.P) { t.v = q.v; t.P = q.P || null; t.e.voice(t.v, t.P, t.en); } else { t.e.setFx(t.fx); t.e.setEnv(0, t.en); }
+      t.lv = q.lv || 0; // decibels: a loop's own balance, under the volume slider
       t.b = t.e.mix = q.b ?? 50; this.second(t, q.w ?? null, q.wn);
       t.ev = q.ev.map(e => ({ p: e[0], n: e[1], v: e[2], d: e[3] }));
       this.sort(t);
@@ -321,12 +322,20 @@ class Core {
     const old = this.len;
     this.s.bars = b;
     const L = this.len;
-    if (L > old) for (const t of this.t) {
-      if (t.ev.some(e => e.p >= old)) continue;
-      const src = t.ev.slice();
-      for (let o = old; o < L; o += old) for (const e of src) if (e.p + o < L) t.ev.push({ p: e.p + o, n: e.n, v: e.v, d: e.d });
-      this.sort(t);
-    }
+    if (L > old) for (const t of this.t) this.tile(t, old);
+  }
+  /* repeats a part that was made for a shorter loop, so it fills this one */
+  tile(t, old) {
+    if (t.ev.some(e => e.p >= old)) return;
+    const src = t.ev.slice(), L = this.len;
+    for (let o = old; o < L; o += old) for (const e of src) if (e.p + o < L) t.ev.push({ p: e.p + o, n: e.n, v: e.v, d: e.d });
+    this.sort(t);
+  }
+  /* a loop you pick while another one plays comes in on the same beat, in its first four bars: a long one should not start in the middle */
+  home() {
+    const d = this.pos - mod(this.pos, Math.min(4, this.s.bars) * this.s.spb); if (this.pos < 0 || !d) return;
+    this.pos -= d; this.nextClick = Math.ceil(this.pos / 4 - 1e-6) * 4;
+    for (const t of this.t) { for (const o of t.offs) if (!o.free) o.a -= d; for (const e of t.ev) { if (e.s !== undefined) e.s -= d; if (e.at !== undefined) e.at -= d; } if (t.at !== undefined && !t.atFree) t.at -= d; }
   }
 
   /* ---- sounding notes ---- */
@@ -475,7 +484,7 @@ class Core {
         const due = t.at + (r <= 1 && playing ? this.swing(Math.round(t.at * 1000) / 1000) : 0);
         if (now + dt > due) { if (!(playing && a < 0)) this.arpTick(t); t.at += r; }
       }
-      const e = t.e, g = t.mute ? 0 : (t.vol / 80) ** 2;
+      const e = t.e, g = t.mute ? 0 : (t.vol / 80) ** 2 * 10 ** (t.lv / 20);
       if (e.quiet < 1500) {
         const y = t.buf; e.render(y);
         t.filter.run(y, t.fx[FX.filter], t.fx[FX.reso]); t.stut.run(y, t.fx[FX.stutter], playing ? a : f, dt);
@@ -529,8 +538,10 @@ class Core {
       case 'clear': this.mark(); for (const o of t.offs) this.end(t, o.n); t.offs = []; t.ev = []; this.send(); break;
       case 'clearall': this.mark(); for (const x of this.t) { for (const o of x.offs) this.end(x, o.n); x.offs = []; x.ev = []; } this.send(); break;
       case 'undo': if (this.undo.length) { this.rec = -1; this.apply(this.undo.pop()); this.send(); } break;
-      case 'load': if (m.mark) this.mark(); this.rec = -1; if (m.stop && this.play) this.stop(); this.apply(m.song); if (m.play && !this.play) this.go(false); this.send(); break;
-      case 'voice': this.quiet(t); t.v = m.v; t.P = null; t.en = m.en || OWNENV; t.e.voice(m.v, null, t.en); this.second(t, t.w, t.wn); this.send(); break;
+      case 'load': if (m.mark) this.mark(); this.rec = -1; if (m.stop && this.play) this.stop();
+        { const old = this.len, spb = this.s.spb; this.apply(m.song); if (spb === this.s.spb && this.len > old) m.song.tr.forEach((q, i) => { if (!q) this.tile(this.t[i], old); }); } // your own track carries on through a longer loop
+        if (m.play) { if (this.play) this.home(); else this.go(false); } this.send(); break;
+      case 'voice': this.quiet(t); t.v = m.v; t.P = null; t.lv = 0; t.en = m.en || OWNENV; t.e.voice(m.v, null, t.en); this.second(t, t.w, t.wn); this.send(); break;
       case 'stack': if (m.v === null && t.w !== null) this.mark(); this.second(t, m.v, m.en); this.send(); break;
       case 'env': { const k = m.slot ? 'wn' : 'en'; t[k] = m.v; t.e.setEnv(m.slot, m.v); break; } // attack and release of one of the track's voices
       case 'mix': t.b = t.e.mix = m.v; break;

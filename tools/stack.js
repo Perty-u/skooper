@@ -22,7 +22,7 @@ const same = (a, b) => rms(a.map((x, i) => x - b[i])) / rms(b);
   c = mk(); for (let i = 0; i < 5; i++) { c.msg({ t: 'voice', i, v: A }); c.msg({ t: 'stack', i, v: B }); for (const n of [60, 64, 67]) c.msg({ t: 'on', i, id: n, n, v: 100 }); } t = performance.now(); run(c, 5); console.log('     CPU % with all five tracks stacked', ((performance.now() - t) / 50).toFixed(1));
 }
 const T = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', wasm: 'application/wasm', png: 'image/png' };
-const srv = http.createServer((q, r) => { const f = path.join('docs', q.url.split('?')[0] === '/' ? 'index.html' : path.basename(q.url.split('?')[0])); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': T[f.split('.').pop()] || 'text/plain' }); r.end(fs.readFileSync(f)); }).listen(8097);
+const srv = http.createServer((q, r) => { const f = path.join('docs', q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': T[f.split('.').pop()] || 'text/plain' }); r.end(fs.readFileSync(f)); }).listen(8097);
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   await Promise.all([['phone', 393, 720, 1], ['small', 360, 640, 1], ['tablet', 820, 1100, 1], ['narrow', 1050, 700, 0], ['desk', 1440, 800, 0]].map(async ([name, width, height, touch]) => {

@@ -1,6 +1,6 @@
 const { chromium } = require('playwright-core'), http = require('http'), fs = require('fs'), path = require('path');
 const T = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', wasm: 'application/wasm', png: 'image/png' };
-const srv = http.createServer((q, r) => { const f = path.join('docs', q.url.split('?')[0] === '/' ? 'index.html' : path.basename(q.url.split('?')[0])); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': T[f.split('.').pop()] || 'text/plain' }); r.end(fs.readFileSync(f)); }).listen(8099);
+const srv = http.createServer((q, r) => { const f = path.join('docs', q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': T[f.split('.').pop()] || 'text/plain' }); r.end(fs.readFileSync(f)); }).listen(8099);
 const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, e);
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
@@ -12,7 +12,7 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, e);
     await p.goto('http://localhost:8099/'); await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(500);
     const S = () => p.evaluate(() => JSON.parse(JSON.stringify(skooper.song))), st = () => p.evaluate(() => skooper.state);
     ok(name + ' MIDI name shown', (await p.textContent('#midi')).includes('FM-1'));
-    await p.click('#loops .row:nth-of-type(6)'); await p.waitForTimeout(600);
+    await p.click('#loops .row:nth-of-type(6)'); await p.waitForFunction(() => skooper.song.bars === 16); await p.waitForTimeout(600); // its Rhodes downloads first
     let s = await S(); ok(name + ' loop loads and plays', (await st()).play && s.tr[0].ev.length > 0, s.bpm + ' ' + (await st()).pk.map(x => x.toFixed(2)));
     const a = (await st()).pos, t0 = Date.now(); await p.waitForTimeout(1500); ok(name + ' clock runs in real time', Math.abs(((await st()).pos - a) / (s.bpm / 15) - (Date.now() - t0) / 1000) < 0.15);
     // record track 5 from the MIDI keyboard
