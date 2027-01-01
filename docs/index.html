@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
 <link rel="icon" href="icon-32.png" sizes="32x32" type="image/png"><link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=20270101a"></head>
+<link rel="stylesheet" href="style.css?v=20270101b"></head>
 <body>
 <div id="pb"><button id="pp" aria-label="Play" aria-pressed="false"><i></i></button><b id="pc">–</b><div id="ps"></div><button id="pr" aria-label="Record" aria-pressed="false"><i></i><span>5</span></button></div>
 <div id="app">
@@ -23,6 +23,7 @@
   <section class="screen" aria-label="Tracks"><div class="top"><div class="ruler" id="ruler"></div><button id="call">Clear all</button></div><div id="tracks"></div></section>
   <section class="voices card" aria-labelledby="vh"><div class="vhd"><h2 id="vh">Voices</h2><button id="stk" class="b tg" aria-pressed="false" title="Play two voices at once">+ Stack</button><button id="vx" class="b">Done</button></div>
     <div id="sk" hidden><div id="sks" role="group" aria-label="Which voice the list changes"><button></button><button></button></div><div id="mxr"><b></b><input id="mix" type="range" min="0" max="100" value="50" aria-label="Blend between the two voices"><b></b></div></div>
+    <div id="env" role="group" hidden></div>
     <select id="cat" aria-label="Kind of voice"></select><div id="voices" class="scroll"></div></section>
 </div>
 <section id="fx" role="group" aria-label="Glide and effects"></section>
@@ -53,7 +54,7 @@
 <li>If you see <b>No MIDI keyboard</b> there instead, press it to find out what’s wrong.</li>
 <li>Pitch bend and mod work on the track you play. Mod adds vibrato.</li>
 <li>Move a slider or knob on the keyboard and it takes the next Skooper slider: the first is Glide, then Filter, and so on. Press the keyboard’s name at the top to choose what each one does, such as a track’s volume. For Filter, the middle is off.</li>
-<li>On an <b>M-VAVE SMK-37</b> with Sloop 3, hold <b>&lt;</b> and <b>&gt;</b> together for 1.5 seconds to turn on DAW mode, or only the keys may work. The 8 knobs then move Glide, Filter, Reso, Drive, Chorus, Delay, Reverb and Stutter, and the 4 sliders set the volume of tracks 1 to 4. Its Play and Rec buttons work too.</li>
+<li>On an <b>M-VAVE SMK-37</b> with Sloop 3, hold <b>&lt;</b> and <b>&gt;</b> together for 1.5 seconds to turn on DAW mode, or only the keys may work. The 8 knobs then move Glide, Filter, Reso, Drive, Chorus, Delay, Reverb and Stutter, and the 4 sliders set the volume of tracks 1 to 4. Press <b>KNOB BANK</b>, and knob 1 is Attack and knob 2 is Release. Its Play and Rec buttons work too.</li>
 <li>If the SMK-37’s pitch wheel works but its knobs, sliders and mod don’t, its list of control numbers is empty. Leave DAW mode the same way you turned it on. Press <b>GLO</b> until the screen shows <b>CONTROL</b>, <b>VALUE</b>, <b>GROUP</b> and <b>RESET</b>, and turn the last knob, K8, to the right. Then turn DAW mode on again.</li>
 <li>Play and Stop buttons on the keyboard start and stop the loop, if it sends the standard MIDI messages.</li></ol></div>
 <div><h3>Record your own part</h3><ol>
@@ -65,6 +66,7 @@
 <div><h3>Shape the sound</h3><ul>
 <li>Press a track’s sound name to change its sound, or make it a drum kit.</li>
 <li><b>Stack</b>, next to <b>Voices</b>, plays two voices at once. Pick the second one from the list, then drag the blend fader: left is all the first voice, right is all the second. You hear it while you choose. Press a voice’s name above the fader to change that one, and <b>Stack</b> again to go back to one voice. On a phone, press the track’s sound name first. Drum kits stack with other drum kits.</li>
+<li><b>Attack</b> and <b>Release</b>, above the list of voices, belong to the voice. Attack is how slowly a note comes in, and Release is how long it rings after you let go. They start where the voice has them. Once you move one, that voice keeps your setting in this browser and comes back with it whenever you pick it. The arrow next to them goes back to the voice’s own. Loops bring their own settings, and drum kits have none. With a stack, press a voice’s name to set that one.</li>
 <li>Drag a track’s slider to set its volume. <b>Mute</b> silences it.</li>
 <li>The eight sliders under the tracks change the track you chose. Each loop comes with some of them turned up on tracks 1 to 4, to suit its style. Your own track 5 starts with all of them off. <b>Glide</b> makes each note slide from the last one. <b>Drive</b>, <b>Chorus</b>, <b>Delay</b> and <b>Reverb</b> add more as you go right.</li>
 <li><b>Filter</b> darkens the sound to the left and thins it to the right. <b>Reso</b> makes the filter sharper, so use the two together. <b>Stutter</b> repeats the start of every beat.</li>
@@ -113,5 +115,5 @@
 <p>It goes into My loops in this browser. The file isn’t sent anywhere.</p>
 <div class="grp"><button class="b go">Load and play</button><button id="mfx" class="b" type="button">Cancel</button></div></form></dialog>
 <div id="toast" role="status"></div>
-<script src="boat.js?v=20270101a"></script><script src="midifile.js?v=20270101a"></script><script src="app.js?v=20270101a"></script>
+<script src="boat.js?v=20270101b"></script><script src="midifile.js?v=20270101b"></script><script src="app.js?v=20270101b"></script>
 </body></html>

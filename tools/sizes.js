@@ -16,7 +16,7 @@ const srv = http.createServer((q, r) => { const f = path.join('docs', q.url.spli
       return { fits: low <= innerHeight, low: Math.round(low), cut, spill, over, boat: Math.round(R(document.querySelector('#boat')).height), btnH: min('.bt button,.arp button,#types button', 'height'), btnW: min('.bt button,.arp button,#types button', 'width'), key: min('#kb .w', 'height'), side: document.documentElement.scrollWidth - innerWidth };
     });
     const ok = (n, r) => console.log(r.fits && !r.cut.length && !r.spill.length && !r.over.length && r.side <= 0 ? 'ok  ' : 'FAIL', w, h, n, JSON.stringify(r));
-    ok('playing', await look()); await p.evaluate(() => { const s = [...document.querySelectorAll('.fx input')]; s.forEach((e, i) => { e.value = i === 1 ? 100 : i === 7 ? 4 : 100; e.oninput(); }); }); await p.click('#types [data-v=key7]'); ok('chords and sliders', await look());
+    ok('playing', await look()); await p.evaluate(() => { const s = [...document.querySelectorAll('#fx .fx input')]; s.forEach((e, i) => { e.value = i === 1 ? 100 : i === 7 ? 4 : 100; e.oninput(); }); }); await p.click('#types [data-v=key7]'); ok('chords and sliders', await look());
     await p.click('#kmode [data-v="1"]'); await p.waitForTimeout(100); await p.screenshot({ path: `/tmp/s${w}-steps.png` }); ok('steps', await look()); await p.click('#kmode [data-v="0"]'); await p.click('#tracks .tr:nth-child(4) .num'); await p.waitForTimeout(100); await p.screenshot({ path: `/tmp/s${w}-drums.png` }); ok('drums', await look()); await p.click('#tracks .tr:nth-child(5) .num'); await p.click('#types [data-v=off]');
     await p.screenshot({ path: `/tmp/s${w}.png` });
   }));
