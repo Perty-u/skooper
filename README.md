@@ -10,6 +10,7 @@ Use Chrome or Edge on a computer or an Android phone. Plug the keyboard in by US
 - Attack and release for every voice but the drum kits. Each voice remembers what you set
 - 45 sampled instruments and 3 sampled drum kits, recorded from real ones, in a Sampled list of their own. Each downloads once, when you pick it (0.2 to 3.7 MB), and then stays in the browser
 - Records a sound with the microphone, trims it, finds its note and spreads it over the keys. The samples stay in the browser
+- Chops a recorded beat, or a sound file, at every hit and puts the pieces on the keys and pads
 - 43 loop packs, with effects set to suit each genre. 24 of them are 16 bars long and use sampled instruments; the others are 4 bars. They fill tracks 1 to 4 and leave track 5 for you
 - Opens MIDI files (.mid) from your device and spreads the parts over tracks 1 to 4. They stay in the browser
 - Chords from one key, and arpeggios that stay in time with the loop
@@ -19,7 +20,7 @@ Use Chrome or Edge on a computer or an Android phone. Plug the keyboard in by US
 
 ## Files
 
-- `docs/` is the site. `worklet.js` holds the looper, `app.js` the page, `boat.js` the boat scene, `midifile.js` the MIDI file reader, `mic.js` what finds the edges, note and loop of a recorded sound, `engine.wasm` the sound engine and `data.json` the loop packs and voice names. There is no build step.
+- `docs/` is the site. `worklet.js` holds the looper, `app.js` the page, `boat.js` the boat scene, `midifile.js` the MIDI file reader, `mic.js` what finds the edges, note, loop and hits of a recorded sound, `engine.wasm` the sound engine and `data.json` the loop packs and voice names. There is no build step.
 - **Revision number:** run `node tools/rev.js` once for every publish. It raises the `?v=` numbers in `index.html`, which the page shows as “Rev 5” in the footer, and the Perty Projects page on its card. Without it, browsers keep the old files for a while.
 - `docs/samples/` holds the sampled voices, one file each, and `docs/samples.json` lists them. `tools/samples.py` makes both from the original recordings: it fetches them, trims, tunes, loops and levels them (needs ffmpeg and numpy). New voices go at the end of its lists, or saved songs point to the wrong ones.
 - `tools/genre.js` lists the effects of every loop. After a change, run `levels.js` (keeps the volume the same) and `data.js`.

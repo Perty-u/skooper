@@ -60,6 +60,27 @@ const MicSound = (() => {
     let pk = 1e-6, loud = 1e-6; for (const v of y) pk = Math.max(pk, Math.abs(v)); const n = Math.min(y.length, 8820); for (let i = 0; i + n <= y.length; i += 2205) loud = Math.max(loud, rms(y, i, i + n));
     return { k, l: 0, g: +Math.min(.62 / .95, .17 / (loud / pk * .95)).toFixed(4), a, e: end, L: Int16Array.from(y, v => v / pk * .95 * 32767), R: null }; // as loud as the other voices
   };
-  return { clean, edges, pitch, steady, make };
+  /* the places where something is hit, the clearest first, as { at, w }. Listens to lows, mids and highs by themselves, so a hat on top of a ringing bass still counts */
+  const hits = (x, s, e) => {
+    const H = 110, n = Math.floor((e - s) / H); if (n < 8) return []; const band = [0, 1, 2].map(() => new Float32Array(n)); let a = 0, b = 0;
+    for (let i = 0; i < n; i++) { const u = [0, 0, 0]; for (let j = 0; j < H; j++) { const v = x[s + i * H + j]; a += .028 * (v - a); b += .35 * (v - b); u[0] += a * a; u[1] += (b - a) ** 2; u[2] += (v - b) ** 2; } u.forEach((v, k) => { band[k][i] = v / H; }); }
+    const rise = new Float32Array(n);
+    for (const q of band) { const top = q.reduce((m, v) => Math.max(m, v), 1e-9), l = q.map((_, i) => { let v = 0, c = 0; for (let j = Math.max(0, i - 1); j <= Math.min(n - 1, i + 2); j++, c++) v += q[j]; return Math.log10(1 + 3000 * v / c / top); }); for (let i = 0; i < n; i++) { let low = l[i]; for (let j = Math.max(0, i - 6); j < i; j++) low = Math.min(low, l[j]); rise[i] += (i ? l[i] - low : 0) * Math.sqrt(Math.min(1, top / 1e-5)); } }
+    const out = [], NEAR = 24; // 60 ms
+    for (let i = 1; i < n; i++) {
+      let top = true; for (let j = Math.max(0, i - NEAR); j <= Math.min(n - 1, i + NEAR); j++) if (rise[j] > rise[i] || rise[j] === rise[i] && j < i) { top = false; break; }
+      const around = [...rise.subarray(Math.max(0, i - 60), i + 60)].sort((a, b) => a - b), w = rise[i] - 1.5 * around[around.length >> 1]; if (!top || w < .45) continue;
+      let j = i; while (j > 0 && i - j < 6 && rise[j - 1] > rise[i] * .45) j--; // back to where it begins
+      let at = s + j * H; const to = Math.max(s, at - 90); for (let k = at; k > to; k--) if (x[k - 1] <= 0 && x[k] > 0) { at = k; break; }
+      out.push({ at, w });
+    }
+    return out.sort((a, b) => b.w - a.w);
+  };
+  /* the pieces between the cuts, each for a pad of its own, all turned up by the same amount */
+  const chop = (x, cuts, e, notes) => {
+    let pk = 1e-6; for (let i = cuts[0]; i < e; i++) pk = Math.max(pk, Math.abs(x[i]));
+    return cuts.map((a, i) => { const y = x.slice(a, cuts[i + 1] ?? e), n = y.length; for (let j = 0; j < 44 && j < n; j++) y[j] *= j / 44; for (let j = 0; j < 220 && j < n; j++) y[n - 1 - j] *= j / 220; return { k: notes[i], l: 0, g: .65, a: 0, e: 0, L: Int16Array.from(y, v => v / pk * .95 * 32767), R: null }; });
+  };
+  return { clean, edges, pitch, steady, make, hits, chop };
 })();
 if (typeof module !== 'undefined') module.exports = MicSound;

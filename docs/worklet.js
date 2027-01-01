@@ -27,7 +27,7 @@ class Engine {
     this.drum = false; this.quiet = 9999; this.settle = 0; this.fx = NOFX; this.pb = this.vib = this.lfo = 0; this.env0 = OWNENV; this.own();
   }
   voice(id, P, env = OWNENV) {
-    this.off();
+    this.off(); if (id >= 1500) id = 1000; // a chopped beat that was deleted
     this.drum = id >= 1000;
     if (this.drum) this.dv.setInt16(DRUM + KIT * 2, id - 1000, true);
     else { this.dv.setUint8(SEL, 0); this.x.sound(id); }
@@ -120,7 +120,7 @@ class Sampler {
   on(n, v) {
     const b = this.banks.get(this.id), z = b && b.pick(n, v); if (!z) return;
     this.quiet = 0;
-    for (const o of this.vs) if (o.n === n || this.drum && CHOKE[n] === o.n) o.cut = true; // the same string or drum again: the last one stops, without a click
+    for (const o of this.vs) if (o.n === n || this.drum && !this.meta[this.id].chop && CHOKE[n] === o.n) o.cut = true; // the same string or drum again: the last one stops, without a click
     if (this.vs.length >= POLY) { let w = 0; this.vs.forEach((o, i) => { const q = this.vs[w]; if (o.cut !== q.cut ? o.cut : o.held !== q.held ? !o.held : o.age < q.age) w = i; }); this.vs.splice(w, 1); }
     const g = this.fx[FX.glide], from = g && !this.drum && this.last ? this.last : n; this.last = n;
     this.vs.push({ n, z, p: 0, e: this.up >= 1 ? 1 : 0, at: from, go: g ? (n - from) / (ms(36 + g * .6) * 44.1 / 32) : 0, held: true, cut: false, age: this.age++, g: z.g * (v / 100) ** 1.3, a: b.layers > 1 || v >= 90 ? 1 : .2 + .8 * (v / 90) ** 2, l: 0, r: 0 });
@@ -564,7 +564,7 @@ class Core {
         this.banks.set(m.id, new Bank(m.z, m.id >= 1000));
         for (const t of this.t) for (const e of [t.e.a, t.e.b]) if (e && e.id === m.id && !e.drum) for (const n of t.cnt.keys()) e.on(n, 100);
         break;
-      case 'meta': this.meta[m.id] = { r: m.r }; break; // a new voice, made with the microphone
+      case 'meta': this.meta[m.id] = { r: m.r, chop: m.chop }; break; // a new voice, made with the microphone
       case 'drop': this.banks.delete(m.id); break;
       case 'bpm': this.tempo(m.v); break;
       case 'bars': this.setBars(m.v); this.send(); break;
