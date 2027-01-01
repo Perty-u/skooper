@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
 <link rel="icon" href="icon-32.png" sizes="32x32" type="image/png"><link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=20270101b"></head>
+<link rel="stylesheet" href="style.css?v=20270101c"></head>
 <body>
 <div id="pb"><button id="pp" aria-label="Play" aria-pressed="false"><i></i></button><b id="pc">–</b><div id="ps"></div><button id="pr" aria-label="Record" aria-pressed="false"><i></i><span>5</span></button></div>
 <div id="app">
@@ -55,6 +55,8 @@
 <li>Pitch bend and mod work on the track you play. Mod adds vibrato.</li>
 <li>Move a slider or knob on the keyboard and it takes the next Skooper slider: the first is Glide, then Filter, and so on. Press the keyboard’s name at the top to choose what each one does, such as a track’s volume. For Filter, the middle is off.</li>
 <li>On an <b>M-VAVE SMK-37</b> with Sloop 3, hold <b>&lt;</b> and <b>&gt;</b> together for 1.5 seconds to turn on DAW mode, or only the keys may work. The 8 knobs then move Glide, Filter, Reso, Drive, Chorus, Delay, Reverb and Stutter, and the 4 sliders set the volume of tracks 1 to 4. Press <b>KNOB BANK</b>, and knob 1 is Attack and knob 2 is Release. Its Play and Rec buttons work too.</li>
+<li>In DAW mode, the SMK-37’s <b>16 pads</b> are drums. The top row is Kick, Kick 2, Snare, Clap, Hat, Open hat, Pedal hat and Rim. The bottom row is Snare 2, Low tom, High tom, Crash, Ride, Shaker, Conga and Cowbell. They play your track if it has a drum kit, or else the loop’s drums. To record them, choose the drum track first, then press Rec.</li>
+<li>Press <b>KNOB BANK</b> and <b>FADER BANK</b> together for the pads’ second set. In the top row, pads 1 to 5 mute tracks 1 to 5, pad 6 goes back a loop, pad 7 goes to the next loop and pad 8 is Undo. In the bottom row, the first 5 pads choose tracks 1 to 5. Press both buttons again for the drums.</li>
 <li>If the SMK-37’s pitch wheel works but its knobs, sliders and mod don’t, its list of control numbers is empty. Leave DAW mode the same way you turned it on. Press <b>GLO</b> until the screen shows <b>CONTROL</b>, <b>VALUE</b>, <b>GROUP</b> and <b>RESET</b>, and turn the last knob, K8, to the right. Then turn DAW mode on again.</li>
 <li>Play and Stop buttons on the keyboard start and stop the loop, if it sends the standard MIDI messages.</li></ol></div>
 <div><h3>Record your own part</h3><ol>
@@ -104,6 +106,7 @@
 <dialog id="mh" aria-labelledby="mhh"><h2 id="mhh"></h2><ul id="mhl"></ul><div class="grp"><button id="mhr" class="b">Try again</button><button id="mhx" class="b">Close</button></div></dialog>
 <dialog id="mc" aria-labelledby="mct"><h2 id="mct"></h2><p>It’s connected. The pitch wheel or strip bends the track you play, and mod adds vibrato.</p>
 <h3>Sliders and knobs</h3><p id="mcn">Move one on your keyboard and it takes the next Skooper slider, starting with Glide. Then you can change it here.</p><div id="mcl"></div>
+<p id="mcp" hidden><b>Pads:</b> drums. KNOB BANK + FADER BANK together switches them. Top row: mute tracks 1 to 5, loop back, next loop, Undo. Bottom row: choose tracks 1 to 5.</p>
 <div class="grp"><button id="mcx" class="b go" type="button">Done</button><button id="mcr" class="b" type="button">Forget these</button></div></dialog>
 <dialog id="ml" aria-labelledby="mlt"><h2 id="mlt">Save this loop</h2>
 <form id="mlf"><input id="mln" maxlength="30" autocomplete="off" aria-label="Name" enterkeyhint="done"><button class="b go">Save</button></form>
@@ -115,5 +118,5 @@
 <p>It goes into My loops in this browser. The file isn’t sent anywhere.</p>
 <div class="grp"><button class="b go">Load and play</button><button id="mfx" class="b" type="button">Cancel</button></div></form></dialog>
 <div id="toast" role="status"></div>
-<script src="boat.js?v=20270101b"></script><script src="midifile.js?v=20270101b"></script><script src="app.js?v=20270101b"></script>
+<script src="boat.js?v=20270101c"></script><script src="midifile.js?v=20270101c"></script><script src="app.js?v=20270101c"></script>
 </body></html>
