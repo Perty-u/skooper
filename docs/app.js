@@ -13,6 +13,7 @@ const SAVE = 'skooper-song';
 let D, bytes, node, ac, S, sel = 4, base = 48, mbase = 48, st = { pos: 0, play: false, rec: -1 }, loopOn = -1;
 const post = m => node && node.port.postMessage(m);
 const isDrum = i => S.tr[i].v >= 1000, vname = v => v >= 1000 ? D.kits[v - 1000] : D.sounds[v][1];
+const second = i => S.tr[i].w ?? null, tname = i => vname(S.tr[i].v) + (second(i) === null ? '' : ` + ${vname(second(i))}`); // a track can stack a second voice
 // a long label and a short one for phones
 const two = (b, l, s = l) => { b.replaceChildren(...(l === s ? [l] : [el('span', 'lg', l), el('span', 'sm', s)])); return b; };
 const press = (b, on) => b.setAttribute('aria-pressed', on);
@@ -39,13 +40,15 @@ const save = () => { clearTimeout(save.t); save.t = setTimeout(() => { try { loc
 const MYKEY = 'skooper-loops';
 let mine = [];
 const num = (x, lo, hi, d) => Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d;
+const cleanEnv = e => [0, 1].map(k => Number.isFinite(e?.[k]) ? Math.round(num(e[k], 0, 127)) : null);
 const cleanSong = o => { // a file can hold anything, so take only what fits
   if (!o || !Array.isArray(o.tr) || o.tr.length !== 5) throw new Error('not a loop');
   const spb = o.spb === 12 ? 12 : 16, bars = [1, 2, 4, 8].includes(o.bars) || Number.isInteger(o.bars) && o.bars > 8 && o.bars <= 400 ? o.bars : 4; // more than 8: a song from a MIDI file
   return { bpm: Math.round(num(o.bpm, 40, 220, 120)), bars, spb, sw: num(o.sw, 0, 100, 0), key: Math.round(num(o.key, 0, 11, 0)), minor: !!o.minor, nokey: !!o.nokey && !o.steps, steps: !!o.steps, chord: 'off', tr: o.tr.map(t => {
-    const v = Math.round(num(t?.v, 0, 999 + D.kits.length, 0)), a = t?.arp || {};
+    const known = x => x < 1000 && x >= D.sounds.length ? 0 : x, v = known(Math.round(num(t?.v, 0, 999 + D.kits.length, 0))), a = t?.arp || {};
+    const w = Number.isFinite(t?.w) ? known(Math.round(num(t.w, 0, 999 + D.kits.length))) : null;
     return {
-      v: v < 1000 && v >= D.sounds.length ? 0 : v, mute: !!t?.mute, vol: num(t?.vol, 0, 100, 80),
+      v, w: w !== null && w >= 1000 === v >= 1000 ? w : null, en: cleanEnv(t?.en), wn: cleanEnv(t?.wn), b: Math.round(num(t?.b, 0, 100, 50)), mute: !!t?.mute, vol: num(t?.vol, 0, 100, 80),
       P: Array.isArray(t?.P) && t.P.length >= 71 ? t.P.slice(0, 71).map(x => Math.round(num(x, -128, 127, 0))) : null,
       fx: [...Array(8)].map((_, k) => Math.round(num(t?.fx?.[k], k === 1 ? -100 : 0, k === 7 ? 4 : 100, 0))),
       ev: (Array.isArray(t?.ev) ? t.ev : []).slice(0, 8000).filter(e => Array.isArray(e) && e.length >= 4 && e.every(Number.isFinite) && e[0] >= 0 && e[0] < Math.max(8, bars) * spb).map(e => [e[0], Math.round(num(e[1], 0, 127)), Math.round(num(e[2], 1, 127)), num(e[3], 0.05, 8 * spb)]),
@@ -139,34 +142,109 @@ let match = true; try { const m = localStorage.getItem(MKEY); match = m === null
 const setMatch = v => { match = v; $('kmatch').checked = v; try { localStorage.setItem(MKEY, v ? '1' : '0'); } catch {} };
 $('kmatch').checked = match;
 const CATS = [...new Set(D.sounds.map(s => s[0])), 'Drum kits'];
-$('cat').append(...CATS.map(c => new Option(c)));
 const inCat = c => c === 'Drum kits' ? D.kits.map((k, i) => [1000 + i, k]) : D.sounds.map((s, i) => [i, s[1], s[0]]).filter(x => x[2] === c);
 const catOf = v => v >= 1000 ? 'Drum kits' : D.sounds[v][0];
-const setVoice = (i, v) => { const dr = isDrum(i); S.tr[i].v = v; post({ t: 'voice', i, v }); select(i); if (!dr) rehold(); };
+/* slot: which of the track's two voices the list changes. adding: Stack is pressed and the second one isn't picked yet */
+let slot = 0, adding = false, shown = '';
+const inSlot = () => slot ? second(sel) : S.tr[sel].v;
+/* attack and release belong to the voice: what you set is kept for it, and comes along each time you pick it. null is the voice's own */
+const EKEY = 'skooper-voices'; let kept = {}, owns = null; try { for (const [v, e] of Object.entries(JSON.parse(localStorage.getItem(EKEY)) || {})) if (D.sounds[v]) kept[v] = cleanEnv(e); } catch {}
+const keptEnv = v => [...kept[v] || [null, null]], envOf = () => S.tr[sel][slot ? 'wn' : 'en'] || [null, null], ownEnv = () => owns?.[sel]?.[slot] || [null, null];
+const putEnv = e => { // for the voice the list is on
+  const v = inSlot(), first = !kept[v]; S.tr[sel][slot ? 'wn' : 'en'] = e;
+  if (e.some(x => x !== null)) kept[v] = e; else delete kept[v];
+  try { localStorage.setItem(EKEY, JSON.stringify(kept)); } catch {}
+  post({ t: 'env', i: sel, slot, v: e }); return first && !!kept[v];
+};
+const envText = p => { const t = 10000 ** (p / 127); return t < 995 ? `${Math.round(t)} ms` : `${(t / 1000).toFixed(1)} s`; };
+const envSet = (k, x) => { const e = [...envOf()], own = ownEnv()[k]; if (own === null) return; e[k] = x === own ? null : x; if (putEnv(e)) toast(`${vname(inSlot())} keeps this from now on`); envShow(); };
+const envShow = () => {
+  const on = inSlot() !== null && !isDrum(sel), e = envOf(), own = ownEnv(); $('env').hidden = !on; if (!on) return;
+  $('env').style.setProperty('--c', COL[sel]); $('env').setAttribute('aria-label', `Attack and release of ${vname(inSlot())}`);
+  ER.forEach(({ l, s, b }, k) => {
+    const x = e[k] ?? own[k]; s.disabled = own[k] === null; if (!s.matches(':active')) s.value = x ?? 0;
+    b.textContent = x === null ? '' : envText(+s.value); s.setAttribute('aria-valuetext', b.textContent); l.style.setProperty('--a', '0%'); l.style.setProperty('--z', s.value / 1.27 + '%'); l.classList.toggle('used', e[k] !== null);
+  });
+  envr.disabled = e.every(x => x === null);
+};
+const ER = ['Attack', 'Release'].map((n, k) => {
+  const l = el('label', 'fx'), s = el('input'), b = el('b'); s.type = 'range'; s.min = 0; s.max = 127; s.value = 0; s.setAttribute('aria-label', n); l.title = k ? 'How long a note rings after you let go' : 'How slowly a note comes in';
+  s.oninput = () => envSet(k, +s.value);
+  s.onchange = () => { s.blur(); post({ t: 'sync' }); hear(k ? .3 : Math.min(3, .5 + 10 ** (s.value / 31.75) / 1000)); }; // lets you hear it, unless the loop already does
+  l.append(s, el('span', '', n), b); $('env').append(l); return { l, s, b };
+});
+const envr = el('button', 'b', '↺'); envr.setAttribute('aria-label', 'Back to the voice’s own attack and release'); envr.title = 'Back to the voice’s own'; $('env').append(envr);
+envr.onclick = () => { putEnv([null, null]); envShow(); post({ t: 'sync' }); hear(.5); toast(`${vname(inSlot())} is back to its own attack and release`); };
+const setVoice = (i, v) => {
+  const dr = isDrum(i), t = S.tr[i]; t.v = v; t.en = keptEnv(v); if (isDrum(i) !== dr) { t.w = null; slot = 0; adding = false; }
+  post({ t: 'voice', i, v, en: t.en }); select(i); if (!dr) rehold();
+};
+const setSecond = v => { const en = S.tr[sel].wn = keptEnv(v); S.tr[sel].w = v; adding = false; post({ t: 'stack', i: sel, v, en }); draw(); keys(); picker(); save(); };
+/* a note to choose by while nothing else plays this track: one from the middle of its part, or the key's own */
+const hear = (d = .9) => {
+  const t = S.tr[sel], ns = t.ev.map(e => e[1]).sort((a, b) => a - b), root = S.nokey ? 0 : S.key;
+  if (!live.size) post({ t: 'hear', i: sel, n: isDrum(sel) ? 36 : ns.length ? ns[ns.length >> 1] : (catOf(t.v) === 'Bass' ? 36 : 60) + root, d });
+};
 const voiceList = () => {
-  $('voices').replaceChildren(...inCat($('cat').value).map(([v, n]) => { const b = el('button', 'row', n); b.dataset.v = v; b.onclick = () => setVoice(sel, v); return b; }));
+  $('voices').replaceChildren(...inCat($('cat').value).map(([v, n]) => {
+    const b = el('button', 'row', n); b.dataset.v = v;
+    b.onclick = () => { if (slot) setSecond(v); else setVoice(sel, v); if (second(sel) !== null) hear(); };
+    return b;
+  }));
   markVoice();
 };
-const markVoice = () => { for (const b of $('voices').children) b.setAttribute('aria-current', +b.dataset.v === S.tr[sel].v); };
-$('cat').onchange = voiceList;
+const markVoice = () => { const o = slot ? S.tr[sel].v : second(sel); for (const b of $('voices').children) { b.setAttribute('aria-current', +b.dataset.v === inSlot()); if (+b.dataset.v === o) b.dataset.o = slot ? 1 : 2; else delete b.dataset.o; } };
+// the list and, only while there is something to stack, the two voices and the fader between them
+const picker = () => {
+  const t = S.tr[sel], w = second(sel), on = adding || w !== null; if (!on) slot = 0;
+  press($('stk'), on); $('stk').textContent = on ? 'Stack' : '+ Stack'; $('sk').hidden = !on; $('mxr').hidden = w === null;
+  $('sk').style.setProperty('--c', COL[sel]); $('vh').textContent = sheet ? `Track ${sel + 1}` : 'Voices';
+  [...$('sks').children].forEach((b, k) => { const v = k ? w : t.v; b.textContent = v === null ? 'Pick one below' : vname(v); press(b, slot === k); b.setAttribute('aria-label', `Voice ${k + 1}: ${b.textContent}`); });
+  if (!$('mix').matches(':active')) $('mix').value = t.b ?? 50; showMix(); envShow();
+  // a second voice has to be the same kind as the first: a kit with a kit, a sound with a sound
+  const dr = isDrum(sel), cats = CATS.filter(c => !slot || (c === 'Drum kits') === dr), sig = [sel, slot, adding, inSlot(), cats.length, dr].join();
+  if (sig === shown) return markVoice();
+  shown = sig; const was = $('cat').value, v = inSlot(), want = v === null ? was : catOf(v);
+  $('cat').replaceChildren(...cats.map(c => new Option(c))); $('cat').value = cats.includes(want) ? want : cats[0]; voiceList();
+};
+const showMix = () => { const v = +$('mix').value, [a, b] = $('mxr').querySelectorAll('b'); a.textContent = 100 - v; b.textContent = v; $('mix').setAttribute('aria-valuetext', `${100 - v}% ${vname(S.tr[sel].v)}, ${v}% ${second(sel) === null ? '' : vname(second(sel))}`); };
+$('cat').onchange = () => { voiceList(); $('cat').blur(); };
+$('stk').onclick = () => {
+  if (second(sel) !== null) { slot = 0; setSecond(null); toast('Back to one voice. Undo brings the stack back.'); return; }
+  adding = !adding; slot = +adding; picker();
+};
+[...$('sks').children].forEach((b, k) => { b.onclick = () => { slot = k; picker(); if (inSlot() !== null) $('voices').querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' }); }; });
+{
+  const m = $('mix'); let beat; const end = () => { clearInterval(beat); beat = 0; };
+  m.oninput = () => { if (Math.abs(m.value - 50) < 3) m.value = 50; S.tr[sel].b = +m.value; showMix(); post({ t: 'mix', i: sel, v: +m.value }); };
+  m.onchange = () => { m.blur(); post({ t: 'sync' }); };
+  m.onpointerdown = () => { end(); hear(); beat = setInterval(hear, isDrum(sel) ? 500 : 1000); }; // repeats while you drag
+  for (const e of ['pointerup', 'pointercancel', 'blur']) addEventListener(e, end);
+}
+/* on smaller screens the same list opens over the page when you press a track's sound, and the keys stay free to play */
+let sheet = false;
+const openSheet = v => { sheet = v; if (!v) { adding = false; slot = 0; } document.querySelector('.voices').classList.toggle('open', v); picker(); if (v) $('voices').querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' }); };
+$('vx').onclick = () => openSheet(false);
 
 /* ---------- tracks ---------- */
 const R = COL.map((c, i) => {
   const r = el('div', 'tr'); r.style.setProperty('--c', c);
-  const num = el('button', 'num', i + 1), ct = el('div', 'ct'), vs = el('select', 'vs'), bt = el('div', 'bt'), rec = two(el('button', 'r'), 'Record', 'Rec'), mute = el('button', 'm', 'Mute'), clr = el('button', '', 'Clear');
+  const num = el('button', 'num', i + 1), ct = el('div', 'ct'), vs = el('select', 'vs'), vb = el('button', 'vb'), bt = el('div', 'bt'), rec = two(el('button', 'r'), 'Record', 'Rec'), mute = el('button', 'm', 'Mute'), clr = el('button', '', 'Clear');
   const lane = el('div', 'lane'), cv = el('canvas'), ph = el('u'), em = el('em'), vol = el('div', 'vol'), sl = el('input'), mt = el('div', 'mt'), mi = el('i');
   num.setAttribute('aria-label', `Track ${i + 1}, ${NAME[i]}`); vs.setAttribute('aria-label', `Voice of track ${i + 1}`);
   for (const c of CATS) { const g = document.createElement('optgroup'); g.label = c; g.append(...inCat(c).map(([v, n]) => new Option(n, v))); vs.append(g); }
+  const both = new Option('', 'both'); both.hidden = true; vs.append(both); // what the closed menu shows for two stacked voices
   vs.onchange = () => { setVoice(i, +vs.value); vs.blur(); };
+  vb.onclick = () => { const shut = sheet && sel === i; select(i); openSheet(!shut); };
   sl.type = 'range'; sl.min = 0; sl.max = 100; sl.setAttribute('aria-label', `Volume of track ${i + 1}`);
   sl.oninput = () => { S.tr[i].vol = +sl.value; sl.style.setProperty('--v', sl.value + '%'); post({ t: 'vol', i, v: +sl.value }); save(); };
-  mt.append(mi); vol.append(el('span', '', 'Volume'), sl, mt); bt.append(rec, mute, clr); ct.append(vs, bt); lane.append(cv, em, ph); r.append(num, ct, lane, vol);
+  mt.append(mi); vol.append(el('span', '', 'Volume'), sl, mt); bt.append(rec, mute, clr); ct.append(vs, vb, bt); lane.append(cv, em, ph); r.append(num, ct, lane, vol);
   num.onclick = lane.onclick = () => select(i);
   rec.onclick = () => { select(i); post({ t: 'rec', i }); };
   mute.onclick = () => { S.tr[i].mute = !S.tr[i].mute; post({ t: 'mute', i, v: S.tr[i].mute }); draw(); save(); };
   clr.onclick = () => { if (S.tr[i].ev.length) { post({ t: 'clear', i }); toast(`Track ${i + 1} cleared. Undo brings it back.`); } };
   $('tracks').append(r);
-  return { r, vs, rec, mute, clr, lane, cv, ph, em, sl, mi };
+  return { r, vs, vb, both, rec, mute, clr, lane, cv, ph, em, sl, mi };
 });
 const paint = i => {
   const { cv, lane, em } = R[i], t = S.tr[i], w = lane.clientWidth, h = lane.clientHeight, q = Math.min(2, devicePixelRatio || 1), L = S.bars * S.spb;
@@ -195,7 +273,7 @@ const draw = () => {
   R.forEach((r, i) => {
     const t = S.tr[i];
     r.r.classList.toggle('sel', i === sel); r.r.classList.toggle('mu', t.mute); press(r.mute, t.mute);
-    r.vs.value = t.v; r.sl.value = t.vol; r.sl.style.setProperty('--v', t.vol + '%'); r.clr.disabled = !t.ev.length;
+    r.both.textContent = r.vb.textContent = tname(i); r.vs.value = second(i) === null ? t.v : 'both'; r.vb.setAttribute('aria-label', `Voice of track ${i + 1}: ${tname(i)}`); r.sl.value = t.vol; r.sl.style.setProperty('--v', t.vol + '%'); r.clr.disabled = !t.ev.length;
     paint(i);
   });
   if (document.activeElement !== $('bpm')) $('bpm').value = S.bpm;
@@ -215,7 +293,7 @@ const draw = () => {
   $('anote').textContent = dr ? 'This track plays drums. Pick another track for arpeggios and chords.' : a.mode === 'steps' ? 'Hold a low and a high note. It walks the scale between them.' : a.mode === 'off' ? '' : 'Hold a few notes. The pattern follows the loop and records with it.';
   if (!label.t) label();
 };
-const select = i => { const kind = isDrum(sel) + base; sel = i; post({ t: 'sel', i }); $('cat').value = catOf(S.tr[i].v); voiceList(); draw(); keys(); };
+const select = i => { if (i !== sel) { slot = 0; adding = false; } sel = i; post({ t: 'sel', i }); picker(); draw(); keys(); };
 
 /* ---------- glide and effects ---------- */
 // name, what a screen reader says, and which drum tracks lack. In the order the worklet keeps them
@@ -377,7 +455,7 @@ const cap = k => { const e = el('kbd', '', CAPS[k]); e.setAttribute('aria-hidden
 navigator.keyboard?.getLayoutMap?.().then(m => { CAPS = PCODE.map((c, i) => m.get(c)?.toUpperCase() || CAPS[i]); kt = ''; keys(); }).catch(() => {});
 const keys = () => {
   const dr = isDrum(sel), id = dr + ',' + base + ',' + sel;
-  $('kt').textContent = dr ? `Drums: ${vname(S.tr[sel].v)}` : `Keys: ${vname(S.tr[sel].v)}`;
+  $('kt').textContent = dr ? `Drums: ${tname(sel)}` : `Keys: ${tname(sel)}`;
   $('odn').parentNode.style.visibility = dr ? 'hidden' : '';
   $('kb').className = dr ? 'dr' : ''; $('kb').style.setProperty('--c', COL[sel]);
   guide();
@@ -475,37 +553,44 @@ addEventListener('blur', () => { for (const id of [...live.keys()]) if (id[0] !=
 let ma;
 /* the keyboard's own sliders, knobs and mod. Every maker numbers them differently, so an unknown one takes the next free
  * slider here the first time it moves. The person can change that in the box behind the keyboard's name, and it is remembered */
-const CKEY = 'skooper-controls', AIMS = [...FX.map(([n, say]) => say || n), 'Vibrato', ...COL.map((c, i) => `Volume of track ${i + 1}`), 'Volume of your track', 'Speed', 'Nothing'];
-const VIB = 8, VOL = 9, MYVOL = 14, SPEED = 15, NONE = 16, USUAL = { 1: VIB, 5: 0, 7: MYVOL, 11: MYVOL, 71: 2, 74: 1, 91: 6, 93: 4 }; // the ones the MIDI standard names
+const CKEY = 'skooper-controls', AIMS = [...FX.map(([n, say]) => say || n), 'Vibrato', ...COL.map((c, i) => `Volume of track ${i + 1}`), 'Volume of your track', 'Speed', 'Nothing', 'Attack', 'Release'];
+const VIB = 8, VOL = 9, MYVOL = 14, SPEED = 15, NONE = 16, ATK = 17, REL = 18, USUAL = { 1: VIB, 5: 0, 72: REL, 73: ATK, 7: MYVOL, 11: MYVOL, 71: 2, 74: 1, 91: 6, 93: 4 }; // the ones the MIDI standard names
 const NOTCC = a => a === 0 || a === 6 || a === 32 || a === 38 || a >= 96 && a <= 101 || a >= 120; // bank changes and the like
 let aims = {}; try { for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem(CKEY)) || {})) if (+k >= 0 && +k < 4096 && AIMS[v]) aims[k] = v; } catch {}
 /* the M-VAVE SMK-37 with Sloop 3 (DAW mode) sends fixed numbers, so what its knobs and sliders do is known from the start:
  * the 8 knobs are the 8 sliders on the screen in the same order, its 4 sliders are the volumes of tracks 1 to 4. The second banks:
- * the same knobs, then track 5 and your track. Its sliders only ever move volumes and its knobs only the sound. A Mac can go on calling it by an older firmware's name, such as Felucca. Its choices are kept apart from other keyboards' (from OWN up) */
+ * Attack and Release, then the same knobs; and track 5 and your track. Its sliders only ever move volumes and its knobs only the sound. A Mac can go on calling it by an older firmware's name, such as Felucca. Its choices are kept apart from other keyboards' (from OWN up) */
 const OWN = 2048, isSmk = i => /smk-?37|felucca|sloop/i.test(i?.name || ''), SMK = { 1: VIB, 20: VOL, 21: VOL + 1, 22: VOL + 2, 23: VOL + 3, 24: VOL + 4, 25: MYVOL, 26: NONE, 27: NONE };
 for (let i = 0; i < 8; i++) SMK[70 + i] = SMK[102 + i] = i;
+SMK[102] = ATK; SMK[103] = REL;
 const SMKBTN = [85, 86, 88, 110, 111, 112, 113, 114, 115, 117, 118, 119], SMKPLAY = 115, SMKREC = 117; // its buttons: only Play and Rec do something here
-const fits = (k, v) => v === NONE || k < OWN || ((k & 127) >= 20 && (k & 127) < 28 ? v >= VOL && v <= MYVOL : (k & 127) === 1 || v < 8);
+const fits = (k, v) => v === NONE || k < OWN || ((k & 127) >= 20 && (k & 127) < 28 ? v >= VOL && v <= MYVOL : (k & 127) === 1 || v < 8 || v >= ATK);
 for (const k in aims) if (!fits(+k, aims[k])) delete aims[k];
+try { if (!localStorage.getItem(CKEY + '-b')) { for (const k in aims) if (k >= OWN && ((k & 127) === 102 && aims[k] === 0 || (k & 127) === 103 && aims[k] === 1)) delete aims[k]; localStorage.setItem(CKEY + '-b', '1'); } } catch {} // once: knobs 1 and 2 of bank B used to be Glide and Filter again
 const smkName = a => a >= 70 && a < 78 ? `Knob ${a - 69}` : a >= 102 && a < 110 ? `Knob ${a - 101}, bank B` : a >= 20 && a < 24 ? `Slider ${a - 19}` : a >= 24 && a < 28 ? `Slider ${a - 23}, bank B` : '';
 const keepAims = () => { try { localStorage.setItem(CKEY, JSON.stringify(aims)); } catch {} };
 const ctlName = k => k >= OWN && smkName(k & 127) || `${{ 1: 'Mod', 5: 'Portamento', 7: 'Volume', 11: 'Expression', 71: 'Resonance', 74: 'Cutoff', 91: 'Reverb', 93: 'Chorus' }[k & 127] || 'Control'} ${k & 127}${k >> 7 & 15 ? `, channel ${(k >> 7 & 15) + 1}` : ''}`;
 /* the SMK-37's knobs turn without end, but it sends each as a number that starts at 64 whenever DAW mode comes on. So only the change
  * counts: it moves the slider that share of the way it has left, which never jumps and still gets to both ends */
 const turn = {}, at = {};
+const dial = to => to < 8 ? FR[to] : ER[to - ATK], lacks = to => isDrum(sel) && (to >= ATK || !!FX[to][2]);
 const nudge = (k, v, to) => { // the slider's new place, or undefined to leave it
   let was = turn[k]; turn[k] = v;
   if (was === undefined ? Math.abs(v - 64) <= 16 : Math.abs(v - was) > 12 && Math.abs(v - 64) <= 8) was = 64; // DAW mode has just come on
-  if (was === undefined || was === v || isDrum(sel) && FX[to][2]) return;
-  const s = FR[to].s, lo = +s.min, hi = +s.max; let p = at[to];
+  if (was === undefined || was === v || lacks(to)) return;
+  const s = dial(to).s, lo = +s.min, hi = +s.max; let p = at[to];
   if (!p || p.i !== sel || p.shown !== +s.value) p = at[to] = { i: sel, x: +s.value }; // moved on the screen, or another track
   p.x += v > was ? (hi - p.x) * (v - was) / (127 - was) : (p.x - lo) * (v - was) / was;
   return p.x;
 };
 const aim = (k, v) => { // v: 0 to 127
   const to = aims[k];
-  if (to < 8) {
-    const knob = k >= OWN, near = knob ? nudge(k, v, to) : 0; if (near === undefined || isDrum(sel) && FX[to][2]) return;
+  if (to >= ATK) { // moves the voice the list is on
+    const knob = k >= OWN, x = knob ? nudge(k, v, to) : v, { s } = dial(to); if (x === undefined || lacks(to) || s.disabled) return;
+    s.value = Math.round(x); if (knob) at[to].shown = +s.value; envSet(to - ATK, +s.value); clearTimeout(aim.t); aim.t = setTimeout(() => post({ t: 'sync' }), 250);
+    if (!$('env').offsetParent) toast(`${AIMS[to]} ${envText(+s.value)}`);
+  } else if (to < 8) {
+    const knob = k >= OWN, near = knob ? nudge(k, v, to) : 0; if (near === undefined || lacks(to)) return;
     let x = knob ? Math.round(near) : to === 7 ? Math.round(v / 127 * 4) : to === 1 ? Math.round((v < 64 ? (v - 64) / 64 : (v - 64) / 63) * 100) : Math.round(v / 127 * 100); if (to === 1 && Math.abs(x) < 6) x = 0;
     FR[to].s.value = x; if (knob) at[to].shown = x; fxShow(to, x); fxAny(); post({ t: 'fx', i: sel, k: to, v: x }); clearTimeout(aim.t); aim.t = setTimeout(() => post({ t: 'sync' }), 250);
   } else if (to === VIB) { if (modOn !== undefined && modOn !== sel) post({ t: 'mod', i: modOn, v: 0 }); modOn = v ? sel : undefined; post({ t: 'mod', i: sel, v }); }
@@ -524,7 +609,7 @@ const ctl = (k, v) => {
 const ctlList = () => {
   const now = ma ? [...ma.inputs.values()].filter(i => i.state === 'connected') : [], ks = Object.keys(aims).map(Number).filter(k => now.some(i => isSmk(i) === k >= OWN)); $('mcn').hidden = !!ks.length; $('mcr').hidden = !ks.length;
   $('mcl').replaceChildren(...ks.map(k => {
-    const l = el('label', 'mcr'), s = el('select'), n = el('span', '', ctlName(k)); l.dataset.k = k; n.append(el('i')); s.append(...AIMS.map((x, i) => new Option(x, i)).filter((_, i) => fits(k, i))); s.value = aims[k];
+    const l = el('label', 'mcr'), s = el('select'), n = el('span', '', ctlName(k)); l.dataset.k = k; n.append(el('i')); s.append(...[...AIMS.keys()].filter(i => i !== NONE && fits(k, i)).concat(NONE).map(i => new Option(AIMS[i], i))); s.value = aims[k];
     s.onchange = () => { if (aims[k] === VIB && modOn !== undefined) { post({ t: 'mod', i: modOn, v: 0 }); modOn = undefined; } aims[k] = +s.value; keepAims(); }; l.append(n, s); return l;
   }));
 };
@@ -629,7 +714,7 @@ const tick = t => {
   R.forEach((r, i) => { r.ph.style.transform = `translateX(${x * r.lane.clientWidth}px)`; r.mi.style.transform = `scaleX(${Math.min(1, st.pk ? st.pk[i] : 0)})`; });
 };
 const heard = m => {
-  if (m.t === 'song') { S = { ...S, ...m.song }; $('undo').disabled = !m.undo; draw(); keys(); markVoice(); save(); }
+  if (m.t === 'song') { S = { ...S, ...m.song }; owns = m.own; $('undo').disabled = !m.undo; draw(); keys(); picker(); save(); }
   if (m.t === 'st') {
     const ch = m.play !== st.play || m.rec !== st.rec || (m.pos < 0) !== (st.pos < 0);
     const same = m.on.length === lit.size && m.on.every(n => lit.has(n));
