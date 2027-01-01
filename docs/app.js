@@ -21,6 +21,14 @@ const flip = (b, on) => { b.setAttribute('aria-checked', on); b.lastChild.textCo
 const toast = t => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('on'), 2200); };
 
 const VER = new URL(document.currentScript.src).search; // index.html's ?v= goes on every file, so a reload never mixes old and new
+document.querySelectorAll('.rev').forEach(e => e.textContent = VER.replace(/^\?v=(\d+)$/, 'Rev $1')); // tools/rev.js raises it
+{ // the title card: the boat at night, under the moon and fireworks, until you press Start
+  const cv = document.getElementById('sc'), b = Boat(cv), at = { play: true, x: .77, bars: 1, loud: .2 }, still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const fire = (x, y) => b.note(36 + Math.random() * 48 | 0, true, x * cv.clientWidth, y * cv.clientHeight);
+  b.light = 5; b.draw(0, at, true); fire(.22, .2); fire(.42, .14); for (let t = 50; t <= 400; t += 50) b.draw(t, at, true);
+  let last = 0, next = 1200; const go = t => { if (!cv.isConnected) return; requestAnimationFrame(go); if (t - last < 33) return; last = t; if (t > next) { next = t + 350 + Math.random() * 700; fire(.08 + Math.random() * .84, .1 + Math.random() * .14); } b.draw(t, at); };
+  if (!still) requestAnimationFrame(go);
+}
 try {
   const get = async u => { const r = await fetch(u + VER); if (!r.ok) throw new Error(u); return r; };
   [D, bytes] = await Promise.all([get('data.json').then(r => r.json()), get('engine.wasm').then(r => r.arrayBuffer())]);

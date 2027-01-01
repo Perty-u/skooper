@@ -1,12 +1,15 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Skooper</title>
+<html lang="en"><head><meta charset="utf-8"><title>Skooper: a browser and MIDI synth groovebox</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="A five-track loop maker for any MIDI keyboard, with the Skoop sounds.">
+<meta name="description" content="A browser and MIDI synth groovebox: five tracks, loops, chords and arpeggios for any MIDI keyboard.">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Skooper"><meta property="og:url" content="https://perty-u.github.io/skooper/">
+<meta property="og:title" content="Skooper"><meta property="og:description" content="A browser and MIDI synth groovebox. Plug in a keyboard and play.">
+<meta property="og:image" content="https://perty-u.github.io/skooper/share.png?v=5"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="A red sailboat at night under the moon and fireworks"><meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0c3f47">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
-<link rel="icon" href="icon-32.png" sizes="32x32" type="image/png"><link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
-<link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=20270101d"></head>
+<link rel="icon" href="icon-32.png?v=5" sizes="32x32" type="image/png"><link rel="icon" href="icon-192.png?v=5" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icon-180.png?v=5"><link rel="manifest" href="manifest.json?v=5">
+<link rel="stylesheet" href="style.css?v=5"></head>
 <body>
 <div id="pb"><button id="pp" aria-label="Play" aria-pressed="false"><i></i></button><b id="pc">–</b><div id="ps"></div><button id="pr" aria-label="Record" aria-pressed="false"><i></i><span>5</span></button></div>
 <div id="app">
@@ -38,7 +41,7 @@
     <p class="note" id="anote"></p></section>
 </div>
 <section class="keys card"><div class="kh"><h2 id="kt">Keys</h2><div class="seg" id="kmode" role="group" aria-label="Keyboard mode"></div><div class="grp" id="ky"><label class="lb" for="key">Key</label><select id="key"></select><select id="scale" aria-label="Scale"><option value="0">major</option><option value="1">minor</option></select><label id="km" title="Key follows the loop you pick"><input type="checkbox" id="kmatch"><span>Match<i> loop</i></span></label></div><div class="grp oct"><span class="lb">Octave</span><button id="odn" class="sq" aria-label="Octave down">−</button><button id="oup" class="sq" aria-label="Octave up">+</button></div></div><div id="kb"></div></section>
-<footer><button id="reset" class="b">Reset to default</button><a id="hl" href="#help">How to use Skooper</a><p>Free software under <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a>. Sounds, loops and boat come from Skoop, built on <a href="https://github.com/isod89/sloop-fm1">SLOOP</a>, <a href="https://github.com/illuminus5/skiff">Skiff</a> and <a href="https://github.com/FicusFicusov/CoralFlower">CoralFlower</a>. <a href="LICENSE.txt">License text</a>. Your song is kept in this browser.</p></footer>
+<footer><button id="reset" class="b">Reset to default</button><a id="hl" href="#help">How to use Skooper</a><p>Free software under <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a>. Sounds, loops and boat come from Skoop, built on <a href="https://github.com/isod89/sloop-fm1">SLOOP</a>, <a href="https://github.com/illuminus5/skiff">Skiff</a> and <a href="https://github.com/FicusFicusov/CoralFlower">CoralFlower</a>. <a href="LICENSE.txt">License text</a>. Your song is kept in this browser. <span class="rev"></span></p></footer>
 </div>
 <section id="help" aria-labelledby="hh"><h2 id="hh">How to use Skooper</h2>
 <div class="hg">
@@ -95,7 +98,7 @@
 <li>To keep a copy or send it to someone, press <b>Save</b>, then <b>Download</b> next to the loop.</li>
 <li>To load that file on another device, press <b>Open</b> there.</li></ul></div>
 <div><h3>The boat</h3><ul>
-<li>It’s the one from Skoop’s start-up animation. It sails along with you. Your notes set off fireworks, and the sun or the moon crosses the sky once per loop.</li>
+<li>It comes from Skoop’s start-up animation. It sails along with you. Your notes set off fireworks, and the sun or the moon crosses the sky once per loop.</li>
 <li>Tap the sky for a firework of your own.</li></ul></div>
 <div><h3>Start over</h3><ul>
 <li><b>Undo</b> takes back the last recording, clear or loop change.</li>
@@ -103,7 +106,7 @@
 <li><b>Reset to default</b> puts everything back to how it was the first time.</li>
 <li>Your song is saved in this browser on this device. There is no account, and clearing the browser’s data deletes it and your saved loops. Download the ones you want to keep.</li></ul></div>
 </div><a href="#app">Back to the top</a></section>
-<div id="start"><div><h1>Skooper</h1><p>Plug in a keyboard, press Start and allow MIDI. You can also play with touch, a mouse or the computer’s keys.</p><button id="go" disabled>Loading…</button><p id="err" role="alert"></p></div></div>
+<div id="start"><div><canvas id="sc" aria-hidden="true"></canvas><h1>Skooper</h1><p class="tl">A browser and MIDI synth groovebox</p><p>Plug in a keyboard, press Start and allow MIDI. You can also play with touch, a mouse or the computer’s keys.</p><button id="go" disabled>Loading…</button><p id="err" role="alert"></p><small class="rev"></small></div></div>
 <dialog id="mh" aria-labelledby="mhh"><h2 id="mhh"></h2><ul id="mhl"></ul><div class="grp"><button id="mhr" class="b">Try again</button><button id="mhx" class="b">Close</button></div></dialog>
 <dialog id="mc" aria-labelledby="mct"><h2 id="mct"></h2><p>It’s connected. The pitch wheel or strip bends the track you play, and mod adds vibrato.</p>
 <h3>Sliders and knobs</h3><p id="mcn">Move one on your keyboard and it takes the next Skooper slider, starting with Glide. Then you can change it here.</p><div id="mcl"></div>
@@ -119,5 +122,5 @@
 <p>It goes into My loops in this browser. The file isn’t sent anywhere.</p>
 <div class="grp"><button class="b go">Load and play</button><button id="mfx" class="b" type="button">Cancel</button></div></form></dialog>
 <div id="toast" role="status"></div>
-<script src="boat.js?v=20270101d"></script><script src="midifile.js?v=20270101d"></script><script src="app.js?v=20270101d"></script>
+<script src="boat.js?v=5"></script><script src="midifile.js?v=5"></script><script src="app.js?v=5"></script>
 </body></html>
