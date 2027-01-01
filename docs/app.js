@@ -18,7 +18,7 @@ const second = i => S.tr[i].w ?? null, tname = i => vname(S.tr[i].v) + (second(i
 const two = (b, l, s = l) => { b.replaceChildren(...(l === s ? [l] : [el('span', 'lg', l), el('span', 'sm', s)])); return b; };
 const press = (b, on) => b.setAttribute('aria-pressed', on);
 const flip = (b, on) => { b.setAttribute('aria-checked', on); b.lastChild.textContent = on ? 'On' : 'Off'; }; // the On/Off switches
-const toast = t => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('on'), 2200); };
+const toast = (t, ms = 2200) => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('on'), ms); };
 
 const VER = new URL(document.currentScript.src).search; // index.html's ?v= goes on every file, so a reload never mixes old and new
 document.querySelectorAll('.rev').forEach(e => e.textContent = VER.replace(/^\?v=(\d+)$/, 'Rev $1')); // tools/rev.js raises it
@@ -41,9 +41,11 @@ const shop = fn => new Promise((ok, no) => {
   const o = indexedDB.open(MICKEY, 1); o.onupgradeneeded = () => o.result.createObjectStore('s', { keyPath: 'id' }); o.onerror = () => no(o.error);
   o.onsuccess = () => { const d = o.result, t = d.transaction('s', 'readwrite'), q = fn(t.objectStore('s')); t.oncomplete = () => { d.close(); ok(q.result); }; t.onerror = t.onabort = () => { d.close(); no(t.error); }; };
 });
+let read = false; // false: the samples could not be read, so none of them counts as deleted
 const addMic = ({ id, n }) => { SMP[id] = { n, r: 70, mic: true, g: 'My samples' }; };
 const mics = () => Object.keys(SMP).filter(k => SMP[k].mic).map(Number).reverse(); // the newest first
-try { (await Promise.race([shop(s => s.getAll()), new Promise((_, no) => setTimeout(no, 2000))])).forEach(addMic); } catch {}
+try { (await Promise.race([shop(s => s.getAll()), new Promise((_, no) => setTimeout(no, 2000))])).forEach(addMic); read = true; } catch {}
+const gone = v => read && v >= MIC0 && v < 1000 && !SMP[v], plain = () => D.sounds.findIndex(s => s[1] === 'VOX LEAD'); // a sample that was deleted, and what plays in its place
 const shelf = async v => { // from what the browser kept, or else the web
   const u = `samples/${v.f}.bin?h=${v.h}`; let c; try { c = await caches.open(SHELF); const r = await c.match(u); if (r) return await r.arrayBuffer(); } catch {}
   const r = await fetch(u); if (!r.ok) throw new Error(u); const b = await r.arrayBuffer(); if (b.byteLength !== v.b) throw new Error('cut short');
@@ -76,7 +78,7 @@ const fetchVoice = async id => {
 const inUse = id => due.has(id) || S.tr.some(t => t.v === id || t.w === id);
 const tidy = () => { let sum = 0; for (const x of got.values()) if (x > 0) sum += x; for (const [id, x] of [...got]) if (sum > ROOM && x > 0 && !inUse(id)) { got.delete(id); post({ t: 'drop', id }); sum -= x; } };
 const stock = again => { if (node) for (const t of S.tr) for (const id of [t.v, t.w]) if (SMP[id]) { const x = got.get(id); if (x > 0) { got.delete(id); got.set(id, x); } else if (!x || again && x === 'bad') getVoice(id); } };
-const marks = () => { for (const b of $('voices').children) if (SMP[b.dataset.v]) { const x = got.get(+b.dataset.v), s = b.querySelector('span'); s.textContent = x === 'wait' ? 'loading' : x > 0 || SMP[b.dataset.v].mic && x !== 'bad' ? '' : x === 'bad' ? 'try again' : `${(SMP[b.dataset.v].b / 1e6).toFixed(1)} MB`; } };
+const marks = () => { for (const b of $('voices').querySelectorAll('.row')) if (SMP[b.dataset.v]) { const x = got.get(+b.dataset.v), s = b.querySelector('span'); s.textContent = x === 'wait' ? 'loading' : x > 0 || SMP[b.dataset.v].mic && x !== 'bad' ? '' : x === 'bad' ? 'try again' : `${(SMP[b.dataset.v].b / 1e6).toFixed(1)} MB`; } };
 
 /* ---------- song ---------- */
 const track = (v, x) => ({ v, P: null, ev: [], vol: 80, mute: false, arp: { mode: 'off', rate: 2, oct: 1, hold: false }, ...x });
@@ -98,8 +100,8 @@ const cleanSong = o => { // a file can hold anything, so take only what fits
   if (!o || !Array.isArray(o.tr) || o.tr.length !== 5) throw new Error('not a loop');
   const spb = o.spb === 12 ? 12 : 16, bars = [1, 2, 4, 8].includes(o.bars) || Number.isInteger(o.bars) && o.bars > 8 && o.bars <= 400 ? o.bars : 4; // more than 16: a song from a MIDI file
   return { bpm: Math.round(num(o.bpm, 40, 220, 120)), bars, spb, sw: num(o.sw, 0, 100, 0), key: Math.round(num(o.key, 0, 11, 0)), minor: !!o.minor, nokey: !!o.nokey && !o.steps, steps: !!o.steps, chord: 'off', tr: o.tr.map(t => {
-    const known = x => x < 1000 && !D.sounds[x] && !SMP[x] ? 0 : x, v = known(Math.round(num(t?.v, 0, 999 + D.kits.length, 0))), a = t?.arp || {};
-    const w = Number.isFinite(t?.w) ? known(Math.round(num(t.w, 0, 999 + D.kits.length))) : null;
+    const known = x => gone(x) ? plain(x) : x < MIC0 && !D.sounds[x] && !SMP[x] ? 0 : x, v = known(Math.round(num(t?.v, 0, 999 + D.kits.length, 0))), a = t?.arp || {};
+    const w = Number.isFinite(t?.w) && !gone(Math.round(t.w)) ? known(Math.round(num(t.w, 0, 999 + D.kits.length))) : null;
     return {
       v, w: w !== null && w >= 1000 === v >= 1000 ? w : null, en: cleanEnv(t?.en), wn: cleanEnv(t?.wn), b: Math.round(num(t?.b, 0, 100, 50)), mute: !!t?.mute, vol: num(t?.vol, 0, 100, 80), lv: num(t?.lv, -24, 12, 0),
       P: Array.isArray(t?.P) && t.P.length >= 71 ? t.P.slice(0, 71).map(x => Math.round(num(x, -128, 127, 0))) : null,
@@ -257,7 +259,8 @@ const voiceList = () => {
   $('voices').replaceChildren(...top, ...inCat($('cat').value).filter(([v]) => !slot || v >= 1000 === dr).flatMap(([v, n]) => {
     const b = el('button', 'row', n), g = SMP[v]?.g, top = g && g !== head ? [el('h3', '', head = g)] : []; b.dataset.v = v; if (g) b.append(el('span'));
     b.onclick = () => { if (slot) setSecond(v); else setVoice(sel, v); if (second(sel) !== null) hear(); if (SMP[v]) { const x = got.get(v); if (x === 'bad') stock(true); if (!(x > 0)) fetchVoice.hear = true; } };
-    return [...top, b];
+    if (!SMP[v]?.mic) return [...top, b];
+    const d = el('div', 'mine'), x = el('button', 'del'); x.title = 'Delete'; x.setAttribute('aria-label', `Delete ${n}`); micSure(x, v, '', 'Delete?'); d.append(b, x); return [...top, d];
   }));
   markVoice(); marks();
 };
@@ -372,15 +375,24 @@ $('mkd').onsubmit = async e => {
 };
 const micList = () => {
   $('mkl').replaceChildren(...mics().map(v => {
-    const d = el('div', 'ml'), rm = el('button', 'b', 'Delete'); rm.type = 'button'; rm.setAttribute('aria-label', `Delete ${SMP[v].n}`); d.append(el('span', '', SMP[v].n), rm);
-    rm.onclick = async () => {
-      if (!rm.dataset.sure) { rm.dataset.sure = 1; rm.textContent = 'Sure?'; setTimeout(() => { delete rm.dataset.sure; rm.textContent = 'Delete'; }, 2500); return; }
-      try { await shop(s => s.delete(v)); } catch { return toast('It could not be deleted'); }
-      const plain = D.sounds.findIndex(s => s[1] === 'VOX LEAD'); S.tr.forEach((t, i) => { if (t.w === v) { t.w = null; post({ t: 'stack', i, v: null }); } if (t.v === v) { t.v = plain; t.en = keptEnv(plain); post({ t: 'voice', i, v: plain, en: t.en }); } });
-      delete SMP[v]; got.delete(v); post({ t: 'drop', id: v }); slot = 0; micVoices(); micView(); save();
-    };
+    const d = el('div', 'ml'), rm = el('button', 'b', 'Delete'); rm.type = 'button'; rm.setAttribute('aria-label', `Delete ${SMP[v].n}`); d.append(el('span', '', SMP[v].n), rm); micSure(rm, v, 'Delete', 'Sure?');
     return d;
   }));
+};
+/* the first press asks, and says what still uses the sample. The second one deletes it */
+const micSure = (b, v, say, ask) => { b.onclick = () => {
+  if (b.dataset.sure) return micDrop(v);
+  b.dataset.sure = 1; b.textContent = ask; setTimeout(() => { delete b.dataset.sure; b.textContent = say; }, 4000);
+  const has = t => t.v === v || t.w === v, on = [...S.tr.flatMap((t, i) => has(t) ? [`track ${i + 1}`] : []), ...mine.filter(l => l.song.tr.some(has)).map(l => l.n)];
+  toast(on.length ? `Used by ${on.slice(0, 2).join(', ')}${on.length > 2 ? ` and ${on.length - 2} more` : ''}. Press again to delete it.` : `Press again to delete ${SMP[v].n}`, 4000);
+}; };
+const micDrop = async v => {
+  try { await shop(s => s.delete(v)); } catch { return toast('It could not be deleted'); }
+  const n = SMP[v].n, list = $('cat').value, at = $('voices').scrollTop; delete SMP[v]; got.delete(v); delete kept[v]; post({ t: 'drop', id: v });
+  S.tr.forEach((t, i) => { if (t.w === v) { t.w = null; post({ t: 'stack', i, v: null }); } if (t.v === v) { t.v = plain(); t.lv = 0; t.en = keptEnv(t.v); post({ t: 'voice', i, v: t.v, en: t.en }); } });
+  if (mine.some(l => l.song.tr.some(t => t.v === v || t.w === v))) keepMine(mine.map(l => ({ ...l, song: cleanSong(l.song) })));
+  slot = 0; adding = false; micVoices(); micView(); save(); toast(`${n} is deleted`);
+  if ($('cat').value !== list) { $('cat').value = list; voiceList(); } $('voices').scrollTop = at; // the list stays where it was
 };
 const openMic = () => { take = null; $('mki').value = ''; micSay(HINT); micList(); $('mk').showModal(); micView(); };
 $('mkr').onclick = () => tape ? micDone() : micStart();
@@ -899,7 +911,9 @@ const tick = t => {
   R.forEach((r, i) => { r.ph.style.transform = `translateX(${x * r.lane.clientWidth}px)`; r.mi.style.transform = `scaleX(${Math.min(1, st.pk ? st.pk[i] : 0)})`; });
 };
 const heard = m => {
-  if (m.t === 'song') { S = { ...S, ...m.song }; owns = m.own; $('undo').disabled = !m.undo; stock(); draw(); keys(); picker(); save(); }
+  if (m.t === 'song') {
+    m.song.tr.forEach((t, i) => { if (gone(t.v)) post({ t: 'voice', i, v: plain() }); else if (gone(t.w)) post({ t: 'stack', i, v: null }); }); // Undo can bring back a sample that was deleted
+    S = { ...S, ...m.song }; owns = m.own; $('undo').disabled = !m.undo; stock(); draw(); keys(); picker(); save(); }
   if (m.t === 'st') {
     const ch = m.play !== st.play || m.rec !== st.rec || (m.pos < 0) !== (st.pos < 0);
     const same = m.on.length === lit.size && m.on.every(n => lit.has(n));
