@@ -13,7 +13,7 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, x ? '' : e);
       if (first === 'none') { Object.defineProperty(navigator, 'requestMIDIAccess', { value: undefined }); return; }
       navigator.requestMIDIAccess = async () => { calls++; if (mode === 'wait') await new Promise(r => window.allow = r); if (mode === 'no') throw new DOMException('no', 'SecurityError'); return acc = { inputs: new Map(mode === 'ok' ? [['a', kb]] : []) }; };
     }, [first, perm]);
-    await p.goto('http://localhost:8093/'); await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(700);
+    await p.goto('http://localhost:8093/'); await p.waitForFunction(() => window.skooper); await p.mouse.click(2, 2); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(700);
     const n = await p.evaluate(() => calls); await p.click('#midi'); await p.waitForTimeout(700);
     if (first !== 'none') ok(name + ' button asks again', await p.evaluate(() => calls) > n);
     ok(name + ' explains', (await p.textContent('#mhh')) === title && await p.evaluate(() => document.querySelector('#mh').open), await p.textContent('#mhh'));
@@ -32,7 +32,7 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, x ? '' : e);
   const controls = async (name, view) => {
     const c = await b.newContext(view), p = await c.newPage(); p.on('pageerror', e => ok(name + ' error', false, e.message));
     await p.addInitScript(() => { window.kb = { name: 'Other keys', state: 'connected' }; navigator.requestMIDIAccess = async () => ({ inputs: new Map([['a', kb]]) }); });
-    const start = async () => { await p.goto('http://localhost:8093/'); await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(400); };
+    const start = async () => { await p.goto('http://localhost:8093/'); await p.waitForFunction(() => window.skooper); await p.mouse.click(2, 2); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(400); };
     const send = (...d) => p.evaluate(d => kb.onmidimessage({ data: d }), d), S = () => p.evaluate(() => JSON.parse(JSON.stringify(skooper.song))), wait = ms => p.waitForTimeout(ms); await start();
     await send(0xb0, 20, 127); await send(0xb0, 21, 0); await send(0xb0, 22, 64); await wait(400); let s = await S(); const fx = s.tr[4].fx;
     ok(name + ' unknown sliders take Glide, Filter, Reso', fx[0] === 100 && fx[1] === -100 && fx[2] === 50, JSON.stringify(fx)); ok(name + ' screen follows', await p.textContent('#fx .fx:nth-child(1) b') === '100' && (await p.textContent('#toast')).includes('Reso'), await p.textContent('#toast'));
@@ -46,7 +46,7 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, x ? '' : e);
   const smk = async name => {
     const c = await b.newContext({ viewport: { width: 1366, height: 650 } }), p = await c.newPage(); p.on('pageerror', e => ok(name + ' error', false, e.message));
     await p.addInitScript(() => { localStorage.setItem('skooper-controls', '{"1":8,"20":1,"21":2,"76":9,"77":10,"2068":1,"2118":9}'); window.kb = { name: 'Felucca', state: 'connected' }; navigator.requestMIDIAccess = async () => ({ inputs: new Map([['a', kb]]) }); });
-    await p.goto('http://localhost:8093/'); await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(400);
+    await p.goto('http://localhost:8093/'); await p.waitForFunction(() => window.skooper); await p.mouse.click(2, 2); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(400);
     const send = (...d) => p.evaluate(d => kb.onmidimessage({ data: d }), d), S = () => p.evaluate(() => JSON.parse(JSON.stringify(skooper.song))), wait = ms => p.waitForTimeout(ms);
     for (let i = 0; i < 9; i++) await send(0xb0, 0, i); ok(name + ' says when its map is empty', (await p.textContent('#toast')).includes('same number'), await p.textContent('#toast'));
     for (const cc of [112, 113, 114, 118, 119, 85, 86, 88, 110, 111]) { await send(0xb0, cc, 127); await send(0xb0, cc, 0); }

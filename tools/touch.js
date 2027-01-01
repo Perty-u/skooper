@@ -6,7 +6,7 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, x ? '' : JSON.s
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const c = await b.newContext({ viewport: { width: 393, height: 720 }, hasTouch: true, isMobile: true }), p = await c.newPage(); p.on('pageerror', e => ok('error', false, e.message));
-  await p.goto('http://localhost:8091/'); await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(300);
+  await p.goto('http://localhost:8091/'); await p.waitForFunction(() => window.skooper); await p.mouse.click(2, 2); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(300);
   const cdp = await c.newCDPSession(p), down = new Map(), wait = ms => p.waitForTimeout(ms);
   const at = async s => { const r = await p.locator(s).first().boundingBox(); return { x: r.x + r.width / 2, y: r.y + r.height * .8 }; };
   const send = type => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...down].map(([id, q]) => ({ id, ...q })) });

@@ -7,7 +7,7 @@ const srv = http.createServer((q, r) => { const f = path.join('docs', q.url.spli
   const one = async ([w, h]) => {
     const p = await (await b.newContext({ viewport: { width: w, height: h } })).newPage(); p.on('pageerror', e => console.log('ERR', e.message));
     await p.addInitScript(() => { navigator.requestMIDIAccess = async () => ({ inputs: new Map([['a', { name: 'A keyboard with a long name', state: 'connected' }]]) }); });
-    await p.goto('http://localhost:8094/'); await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' });
+    await p.goto('http://localhost:8094/'); await p.waitForFunction(() => window.skooper); await p.mouse.click(2, 2); await p.waitForSelector('#start', { state: 'detached' });
     const look = async what => {
       await p.waitForTimeout(400);
       const r = await p.evaluate(() => {
