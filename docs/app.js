@@ -17,6 +17,7 @@ const second = i => S.tr[i].w ?? null, tname = i => vname(S.tr[i].v) + (second(i
 // a long label and a short one for phones
 const two = (b, l, s = l) => { b.replaceChildren(...(l === s ? [l] : [el('span', 'lg', l), el('span', 'sm', s)])); return b; };
 const press = (b, on) => b.setAttribute('aria-pressed', on);
+const flip = (b, on) => { b.setAttribute('aria-checked', on); b.lastChild.textContent = on ? 'On' : 'Off'; }; // the On/Off switches
 const toast = t => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('on'), 2200); };
 
 const VER = new URL(document.currentScript.src).search; // index.html's ?v= goes on every file, so a reload never mixes old and new
@@ -197,7 +198,7 @@ const markVoice = () => { const o = slot ? S.tr[sel].v : second(sel); for (const
 // the list and, only while there is something to stack, the two voices and the fader between them
 const picker = () => {
   const t = S.tr[sel], w = second(sel), on = adding || w !== null; if (!on) slot = 0;
-  press($('stk'), on); $('stk').textContent = on ? 'Stack' : '+ Stack'; $('sk').hidden = !on; $('mxr').hidden = w === null;
+  press($('stk'), on); $('sk').hidden = !on; $('mxr').hidden = w === null;
   $('sk').style.setProperty('--c', COL[sel]); $('vh').textContent = sheet ? `Track ${sel + 1}` : 'Voices';
   [...$('sks').children].forEach((b, k) => { const v = k ? w : t.v; b.textContent = v === null ? 'Pick one below' : vname(v); press(b, slot === k); b.setAttribute('aria-label', `Voice ${k + 1}: ${b.textContent}`); });
   if (!$('mix').matches(':active')) $('mix').value = t.b ?? 50; showMix(); envShow();
@@ -289,7 +290,7 @@ const draw = () => {
   $('chords').classList.toggle('on', on && !dr); $('chords').classList.toggle('na', dr);
   $('arp').classList.toggle('na', dr); $('ky').hidden = dr; $('at').textContent = dr ? 'not for drums' : `on track ${sel + 1}`;
   for (const [id, v] of [['amode', a.mode], ['arate', a.rate], ['aoct', a.oct]]) for (const b of $(id).children) press(b, id === 'amode' ? b.dataset.v === v : Math.abs(+b.dataset.v - v) < 0.01);
-  press($('ahold'), a.hold);
+  press($('ahold'), a.hold); flip($('con'), on); flip($('aon'), a.mode !== 'off');
   $('anote').textContent = dr ? 'This track plays drums. Pick another track for arpeggios and chords.' : a.mode === 'steps' ? 'Hold a low and a high note. It walks the scale between them.' : a.mode === 'off' ? '' : 'Hold a few notes. The pattern follows the loop and records with it.';
   if (!label.t) label();
 };
@@ -357,8 +358,9 @@ $('snap').onchange = e => { post({ t: 'snap', v: +e.target.value }); e.target.bl
 /* ---------- chords and arpeggio ---------- */
 const boat = Boat($('bc')), still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 S.chord = 'off'; // chords always start off
-const setChord = v => { if (v.startsWith('key')) needKey('In key chords follow it'); S.chord = v; post({ t: 'set', v: { chord: v } }); if (!still) boat.fish(); label(); rehold(); draw(); keys(); save(); };
-seg('types', TYPES, v => setChord(v));
+let lastChord = 'key'; // what the switch turns back on
+const setChord = v => { if (v.startsWith('key')) needKey('In key chords follow it'); if (v !== 'off') lastChord = v; S.chord = v; post({ t: 'set', v: { chord: v } }); if (!still) boat.fish(); label(); rehold(); draw(); keys(); save(); };
+seg('types', TYPES.slice(1), v => setChord(v)); $('con').onclick = () => setChord(S.chord === 'off' ? lastChord : 'off');
 $('boat').onclick = e => { // a firework where you tap
   const r = $('boat').getBoundingClientRect(); if (!still) boat.note(60 + Math.random() * 12 | 0, true, e.detail ? e.clientX - r.left : undefined, e.detail ? Math.min(e.clientY - r.top, r.height * .25) : undefined);
 };
@@ -385,7 +387,9 @@ const label = (n, q) => {
   } else { $('cn').textContent = NOTE[n % 12] + (q || ''); label.t = setTimeout(() => label(), 1500); }
 };
 const arp = v => { const was = S.tr[sel].arp.mode === 'off'; S.tr[sel].arp = { ...S.tr[sel].arp, ...v }; post({ t: 'arp', i: sel, v }); if (was !== (S.tr[sel].arp.mode === 'off')) rehold(); draw(); keys(); save(); };
-seg('amode', MODES, mode => arp({ mode })); seg('arate', RATES, rate => arp({ rate })); seg('aoct', [[1, '1', '1 oct'], [2, '2', '2 oct'], [3, '3', '3 oct']], oct => arp({ oct: phone.matches && S.tr[sel].arp.oct === oct ? oct % 3 + 1 : oct })); // phones show one octave button, and pressing it moves on
+const lastArp = []; // for each track, the pattern its switch turns back on
+$('aon').onclick = () => { const m = S.tr[sel].arp.mode; if (m !== 'off') lastArp[sel] = m; arp({ mode: m === 'off' ? lastArp[sel] || 'up' : 'off' }); };
+seg('amode', MODES.slice(1), mode => arp({ mode })); seg('arate', RATES, rate => arp({ rate })); seg('aoct', [[1, '1', '1 oct'], [2, '2', '2 oct'], [3, '3', '3 oct']], oct => arp({ oct: phone.matches && S.tr[sel].arp.oct === oct ? oct % 3 + 1 : oct })); // phones show one octave button, and pressing it moves on
 seg('kmode', [[0, 'Normal keys', 'Normal'], [1, 'Scale steps']], v => { if (v) needKey('Scale steps follow it'); S.steps = !!v; post({ t: 'set', v: { steps: S.steps } }); rehold(); draw(); keys(); save(); });
 { const b = $('kmode').lastChild; b.replaceChildren('Scale', el('i', '', ' steps')); b.setAttribute('aria-label', 'Scale steps'); }
 $('ahold').onclick = () => arp({ hold: !S.tr[sel].arp.hold });

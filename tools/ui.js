@@ -21,7 +21,10 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, e);
     await p.click('#tracks .tr:nth-child(5) .r');
     // chord + arp
     await p.click('#types [data-v=key]'); await p.click('#amode [data-v=steps]'); await p.evaluate(() => { fake(0x90, 60, 90); }); await p.waitForTimeout(1500); await p.screenshot({ path: `/tmp/${name}-chord.png`, fullPage: true }); ok(name + ' arp sounds', (await st()).pk[4] > 0.01); await p.evaluate(() => fake(0x80, 60, 0));
-    await p.click('#amode [data-v=off]'); await p.click('#types [data-v=off]'); s = await S(); ok(name + ' chords off', s.chord === 'off');
+    await p.click('#aon'); await p.click('#con'); s = await S(); ok(name + ' chords off', s.chord === 'off');
+    const sw = () => p.evaluate(() => ['con', 'aon'].map(i => document.getElementById(i).getAttribute('aria-checked') + document.getElementById(i).textContent).join()); ok(name + ' switches show off', await sw() === 'falseOff,falseOff' && !await p.locator('#types [aria-pressed=true],#amode [aria-pressed=true]').count(), await sw());
+    await p.click('#amode [data-v=random]'); await p.click('#types [data-v=m7]'); ok(name + ' picking a kind turns the switch on', await sw() === 'trueOn,trueOn', await sw()); await p.click('#aon'); await p.click('#con'); await p.click('#aon'); await p.click('#con'); s = await S();
+    ok(name + ' switches bring back the last pick', s.chord === 'm7' && s.tr.some(t => t.arp.mode === 'random') && await sw() === 'trueOn,trueOn', s.chord); await p.click('#aon'); await p.click('#con');
     // drums
     await p.click('#tracks .tr:nth-child(4) .num'); ok(name + ' drum keys labelled', (await p.textContent('#kb')).includes('Snare') && (await p.textContent('#kb')).includes('Cow\u00adbell'));
     await p.evaluate(() => { fake(0x90, 60, 100); fake(0x99, 38, 100); }); await p.waitForTimeout(60); await p.screenshot({ path: `/tmp/${name}-drum.png`, fullPage: true }); await p.evaluate(() => { fake(0x80, 60, 0); fake(0x89, 38, 0); });

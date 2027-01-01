@@ -21,7 +21,7 @@
 <div class="body">
   <section class="loops card" aria-labelledby="lh"><div class="lhd"><h2 id="lh">Loops</h2><div class="grp"><button id="lopen" class="b" aria-label="Open a MIDI file or a saved loop">Open</button><button id="lsave" class="b">Save</button></div></div><div id="loops" class="scroll"><div id="mine"></div></div></section>
   <section class="screen" aria-label="Tracks"><div class="top"><div class="ruler" id="ruler"></div><button id="call">Clear all</button></div><div id="tracks"></div></section>
-  <section class="voices card" aria-labelledby="vh"><div class="vhd"><h2 id="vh">Voices</h2><button id="stk" class="b tg" aria-pressed="false" title="Play two voices at once">+ Stack</button><button id="vx" class="b">Done</button></div>
+  <section class="voices card" aria-labelledby="vh"><div class="vhd"><h2 id="vh">Voices</h2><button id="stk" class="b tg" aria-pressed="false" title="Play two voices at once">Stack</button><button id="vx" class="b">Done</button></div>
     <div id="sk" hidden><div id="sks" role="group" aria-label="Which voice the list changes"><button></button><button></button></div><div id="mxr"><b></b><input id="mix" type="range" min="0" max="100" value="50" aria-label="Blend between the two voices"><b></b></div></div>
     <div id="env" role="group" hidden></div>
     <select id="cat" aria-label="Kind of voice"></select><div id="voices" class="scroll"></div></section>
@@ -29,10 +29,10 @@
 <section id="fx" role="group" aria-label="Glide and effects"></section>
 <div class="two">
   <button id="boat" aria-label="Set off fireworks over the boat"><canvas id="bc"></canvas></button>
-  <section class="chords" id="chords" aria-labelledby="cht"><div class="chh"><h2 id="cht">Chords</h2><b id="cn"></b></div>
+  <section class="chords" id="chords" aria-labelledby="cht"><div class="chh"><h2 id="cht">Chords</h2><b id="cn"></b><button id="con" class="sw" role="switch" aria-checked="false" aria-label="Chords"><i></i><span>Off</span></button></div>
     <div class="cb"><div class="chips" id="types"></div></div>
     <p id="gp"></p></section>
-  <section class="arp card" id="arp"><h2>Arpeggio <small id="at"></small></h2>
+  <section class="arp card" id="arp"><h2>Arpeggio <small id="at"></small></h2><button id="aon" class="sw" role="switch" aria-checked="false" aria-label="Arpeggio"><i></i><span>Off</span></button>
     <div class="chips" id="amode"></div>
     <div class="ar"><div><span class="lb">Speed</span><div class="seg" id="arate"></div></div><div><span class="lb">Octaves</span><div class="seg" id="aoct"></div></div><button id="ahold" class="b tg" aria-pressed="false">Hold</button></div>
     <p class="note" id="anote"></p></section>
@@ -64,7 +64,8 @@
 <li>Press <b>Rec</b> on that track. If nothing is playing, you get a one bar count-in.</li>
 <li>Play. The loop goes round and keeps adding what you play.</li>
 <li>Press the same button again to stop recording.</li></ol>
-<p><b>Snap</b> moves your notes onto the beat. <b>Click</b> turns on a metronome. <b>Bars</b> sets how long the loop is.</p></div>
+<p><b>Snap</b> moves your notes onto the beat. <b>Click</b> turns on a metronome. <b>Bars</b> sets how long the loop is.</p>
+<p><b>Chords</b>, <b>Arpeggio</b>, <b>Hold</b>, <b>Stack</b> and <b>Click</b> go green while they’re on. <b>Mute</b> goes yellow and <b>Rec</b> goes red.</p></div>
 <div><h3>Shape the sound</h3><ul>
 <li>Press a track’s sound name to change its sound, or make it a drum kit.</li>
 <li><b>Stack</b>, next to <b>Voices</b>, plays two voices at once. Pick the second one from the list, then drag the blend fader: left is all the first voice, right is all the second. You hear it while you choose. Press a voice’s name above the fader to change that one, and <b>Stack</b> again to go back to one voice. On a phone, press the track’s sound name first. Drum kits stack with other drum kits.</li>
@@ -76,11 +77,11 @@
 <li>Change the speed with <b>−</b> and <b>+</b>, or press <b>Tap</b> a few times in time with the music.</li>
 <li>On a drum track, the names on the keys show which drum each one plays.</li></ul></div>
 <div><h3>Chords</h3><ul>
-<li>Pick a kind of chord and one key plays the whole chord. <b>Off</b> goes back to single notes.</li>
+<li>Turn on the <b>Chords</b> switch, or pick a kind of chord, and one key plays the whole chord. Turn the switch off to go back to single notes. It remembers the kind you had.</li>
 <li><b>In key</b> picks chords that fit the <b>Key</b> you choose above the keyboard, so it’s the easiest one to start with.</li>
 <li><b>Scale steps</b>, above the keyboard, numbers the white keys 1 to 7 and keeps them all in the key. The black keys then choose the type of chord.</li></ul></div>
 <div><h3>Arpeggios</h3><ul>
-<li>An arpeggio plays the notes you hold one after another. Pick a pattern, such as <b>Up</b> or <b>Random</b>, then hold a few keys.</li>
+<li>An arpeggio plays the notes you hold one after another. Turn on the <b>Arpeggio</b> switch, or pick a pattern such as <b>Up</b> or <b>Random</b>, then hold a few keys. The same switch turns it off. Each track has its own.</li>
 <li><b>Steps</b> walks the scale between your lowest and highest finger.</li>
 <li>1/4 is the slowest speed and 1/32 is the fastest. <b>Hold</b> keeps it going after you let go.</li>
 <li>You can change the pattern, speed or octaves while you hold the keys. On a phone, press <b>1 oct</b> to step through 1, 2 and 3 octaves.</li></ul></div>
