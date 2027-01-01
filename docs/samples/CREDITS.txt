@@ -10,15 +10,15 @@ jRhodes3d by Jeff Learman
 
 E-Pianos by Greg Sullivan
   CC BY 3.0  https://github.com/sfzinstruments/GregSullivan.E-Pianos
-  WURLITZER
+  WURLITZER, ELECTRIC GRAND
 
 Versilian Community Sample Library
   CC0  https://github.com/sgossner/VCSL
-  OLD UPRIGHT, PIPE ORGAN, CONCERT HARP, TENOR SAX, BLUES HARP, VIBRAPHONE, GRAND MARIMBA, THUMB PIANO, GLOCKENSPIEL, JAZZ KIT, ROCK KIT, HAND DRUMS
+  OLD UPRIGHT, PIPE ORGAN, CONCERT HARP, TENOR SAX, BLUES HARP, VIBRAPHONE, GRAND MARIMBA, THUMB PIANO, GLOCKENSPIEL, RECORDER, FRENCH HARPSI, FM PIANO, XYLOPHONE, TUBULAR BELLS, JAZZ KIT, ROCK KIT, HAND DRUMS
 
 VSCO 2 Community Edition by Versilian Studios
   CC0  https://github.com/sgossner/VSCO-2-CE
-  DOUBLE BASS, STRING SECT, PIZZICATO, TRUMPET, FRENCH HORN, SOLO FLUTE, SOLO CLARINET
+  DOUBLE BASS, STRING SECT, PIZZICATO, TRUMPET, FRENCH HORN, SOLO FLUTE, SOLO CLARINET, SOLO VIOLIN, VIOLA SECT, CELLO SECT, BOWED BASS, SHORT STRINGS, TROMBONE, TUBA, MUTED TRUMPET, OBOE, BASSOON, PICCOLO
 
 Growlybass by Karoryfer Samples
   CC0  https://github.com/sfzinstruments/karoryfer.growlybass
@@ -35,6 +35,22 @@ Shinyguitar by Karoryfer Samples
 Big Rusty Drums by Karoryfer Samples
   CC0  https://github.com/sfzinstruments/karoryfer.big-rusty-drums
   ROCK KIT
+
+Karoryfer x bigcat cello, played by Kamila Borowiak
+  CC0  https://github.com/sfzinstruments/karoryfer-bigcat.cello
+  SOLO CELLO
+
+MTG Solo Saxophones by the Music Technology Group and kinwie
+  CC BY 4.0  https://github.com/sfzinstruments/MTG.SoloSax
+  ALTO SAX, SOPRANO SAX, BARITONE SAX
+
+Ganjo by itsclipping
+  CC0  https://github.com/sfzinstruments/ganjo
+  BANJO
+
+Tone.js Instruments by Nicholas Brosowsky, guitar from the University of Iowa
+  CC BY 3.0  https://github.com/nbrosowsky/tonejs-instruments
+  CLASSICAL GTR
 
 Virtuosity Drums by Versilian Studios
   CC0  https://github.com/sfzinstruments/virtuosity_drums

@@ -22,6 +22,10 @@ REPOS = {  # folder: (repository, who, license)
     'karoryfer.emilyguitar': ('sfzinstruments/karoryfer.emilyguitar', 'Emilyguitar by Karoryfer Samples', 'CC0'),
     'karoryfer.shinyguitar': ('sfzinstruments/karoryfer.shinyguitar', 'Shinyguitar by Karoryfer Samples', 'CC0'),
     'karoryfer.big-rusty-drums': ('sfzinstruments/karoryfer.big-rusty-drums', 'Big Rusty Drums by Karoryfer Samples', 'CC0'),
+    'karoryfer-bigcat.cello': ('sfzinstruments/karoryfer-bigcat.cello', 'Karoryfer x bigcat cello, played by Kamila Borowiak', 'CC0'),
+    'MTG.SoloSax': ('sfzinstruments/MTG.SoloSax', 'MTG Solo Saxophones by the Music Technology Group and kinwie', 'CC BY 4.0'),
+    'ganjo': ('sfzinstruments/ganjo', 'Ganjo by itsclipping', 'CC0'),
+    'tonejs-instruments': ('nbrosowsky/tonejs-instruments', 'Tone.js Instruments by Nicholas Brosowsky, guitar from the University of Iowa', 'CC BY 3.0'),
     'virtuosity_drums': ('sfzinstruments/virtuosity_drums', 'Virtuosity Drums by Versilian Studios', 'CC0'),
 }
 NOTES = {'c': 0, 'db': 1, 'c#': 1, 'd': 2, 'eb': 3, 'd#': 3, 'e': 4, 'f': 5, 'gb': 6, 'f#': 6, 'g': 7, 'ab': 8, 'g#': 8, 'a': 9, 'bb': 10, 'a#': 10, 'b': 11}
@@ -52,6 +56,30 @@ VOICES = [
     ('GRAND MARIMBA', 'Mallets', 'marimba', [('VCSL', rf'{IDI}Marimba/Marimba_hit_Outrigger_{N}_med_01\.wav', 0)], dict(sec=2.5, rel=92)),
     ('THUMB PIANO', 'Mallets', 'kalimba', [('VCSL', rf'Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_{N}_k\d+_vl3_rr2\.wav', 0)], dict(sec=3, rel=92, one=True, tine=True)),
     ('GLOCKENSPIEL', 'Mallets', 'glockenspiel', [('VCSL', rf'{IDI}Glockenspiel/glock_medium_{N}_0\d\.wav', 0)], dict(sec=4, rel=92)),
+    # new ones go at the end, whatever their group: saved loops know a voice by its place here. The app sorts them by group
+    ('SOLO VIOLIN', 'Strings', 'violin', [('VSCO-2-CE', rf'Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_{N}_f\.wav', 0)], dict(loop=True, rel=64)),
+    ('VIOLA SECT', 'Strings', 'violas', [('VSCO-2-CE', rf'Strings/Viola Section/susvib/ViolaEns_susvib_{N}_v2_1\.wav', 0)], dict(loop=True, rel=78, kbps=96)),
+    ('SOLO CELLO', 'Strings', 'cello', [('karoryfer-bigcat.cello', rf'Samples/sus/{N}_mf_d\.wav', 0)], dict(loop=True, rel=66)),
+    ('CELLO SECT', 'Strings', 'cellos', [('VSCO-2-CE', rf'Strings/Cello Section/susvib/susvib_{N}_v3_1\.wav', 0)], dict(loop=True, rel=78, kbps=96)),
+    ('BOWED BASS', 'Strings', 'bowedbass', [('VSCO-2-CE', rf'Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_{N}_v3_rr1\.wav', 0)], dict(loop=True, rel=66, bass=True)),
+    ('SHORT STRINGS', 'Strings', 'spiccato', [('VSCO-2-CE', rf'Strings/Cello Section/spic/spic_{N}_v2_RR[12]\.wav', 0), ('VSCO-2-CE', rf'Strings/Violin Section/Spic/VlnEns_Spic_{N}_v2_rr[12]\.wav', 0)], dict(sec=1.4, rel=72, split=('Cello', 57))),
+    ('ALTO SAX', 'Winds', 'altosax', [('MTG.SoloSax', r'MTG Solo Saxophones/Samples/alt_f_(?P<i>\d\d)\.flac', 0)], dict(loop=True, rel=56, first=48, step=3)),
+    ('SOPRANO SAX', 'Winds', 'sopranosax', [('MTG.SoloSax', r'MTG Solo Saxophones/Samples/sop_f_(?P<i>\d\d)\.flac', 0)], dict(loop=True, rel=56, first=55, step=3)),
+    ('BARITONE SAX', 'Winds', 'barisax', [('MTG.SoloSax', r'MTG Solo Saxophones/Samples/bar_f_(?P<i>\d\d)\.flac', 0)], dict(loop=True, rel=56, first=35, step=3)),
+    ('TROMBONE', 'Winds', 'trombone', [('VSCO-2-CE', rf'Brass/Tenor Trombone/sus/tenortbn_sus_{N}_v2_1\.wav', 0)], dict(loop=True, rel=58)),
+    ('TUBA', 'Winds', 'tuba', [('VSCO-2-CE', rf'Brass/Tuba/sus/Tuba3_sus_{N}_v2_rr1_Mid\.wav', 0), ('VSCO-2-CE', r'Brass/Tuba/sus/Tuba3_sus_(?P<n>[DF])(?P<o>[03])_v1_rr1_Mid\.wav', 0)], dict(loop=True, rel=58)),
+    ('MUTED TRUMPET', 'Winds', 'mutedtrumpet', [('VSCO-2-CE', rf'Brass/Trumpet/harmonM-sus/Sum_SHTrumpet_harmonM-sus_{N}_v3_rr1\.wav', 0)], dict(loop=True, rel=54)),
+    ('OBOE', 'Winds', 'oboe', [('VSCO-2-CE', rf'Woodwinds/Oboe/Vib/Oboe_Vib_{N}_v3_Main\.wav', 0)], dict(loop=True, rel=58)),
+    ('BASSOON', 'Winds', 'bassoon', [('VSCO-2-CE', rf'Woodwinds/Bassoon/vib/PSBassoon_{N}_v2_1\.wav', 0)], dict(loop=True, rel=58)),
+    ('PICCOLO', 'Winds', 'piccolo', [('VSCO-2-CE', rf'Woodwinds/Piccolo/Sus/piccolo_{N}_sustain1\.wav', 0)], dict(loop=True, rel=58)),
+    ('RECORDER', 'Winds', 'recorder', [('VCSL', rf'{AER}Edge-blown Aerophones/Baroque Tenor Recorder/SusVib/TenRecorder_SusVib_{N}_rr1_Main\.wav', 0)], dict(loop=True, rel=58, step=3)),
+    ('FRENCH HARPSI', 'Keys', 'harpsichord', [('VCSL', rf'{CON}Zithers/Harpsichord, French/Sus.*/Harpsi2_Normal_{N}_rr1_Main\.wav', 0)], dict(sec=6, rel=70, step=3, kbps=80)),
+    ('ELECTRIC GRAND', 'Keys', 'cp80', [('GregSullivan.E-Pianos', rf'CP80/Samples/\d+-{N}-MP\.flac', 0), ('GregSullivan.E-Pianos', rf'CP80/Samples/\d+-{N}-F\.flac', 1)], dict(sec=7, rel=60, oct=12)),
+    ('FM PIANO', 'Keys', 'fmpiano', [('VCSL', rf'Electrophones/TX81Z/FM Piano/FMPiano_{N}_vl1\.wav', 0), ('VCSL', rf'Electrophones/TX81Z/FM Piano/FMPiano_{N}_vl3\.wav', 1)], dict(sec=6, rel=62, step=4)),
+    ('CLASSICAL GTR', 'Bass and guitar', 'classical', [('tonejs-instruments', r'samples/guitar-acoustic/(?P<n>[A-G]s?)(?P<o>\d)\.wav', 0)], dict(sec=5, rel=58, step=3)),
+    ('BANJO', 'Bass and guitar', 'banjo', [('ganjo', rf'Common/Banjo_Common - {N}\.wav', 0)], dict(sec=3.5, rel=60)),
+    ('XYLOPHONE', 'Mallets', 'xylophone', [('VCSL', rf'{IDI}Xylophone/Medium.*/Xylo_Medium_{N}_ff_01_far\.wav', 0)], dict(sec=2, rel=92)),
+    ('TUBULAR BELLS', 'Mallets', 'tubularbells', [('VCSL', rf'{IDI}Tubular Bells 1/chimes_{N}_f+_rr\d\.wav', 0)], dict(sec=8, rel=88, near=True, by=12)),
 ]
 # drum kits: the 16 drums of Skooper's keys, each a list of (pattern, layer), and the microphones mixed for the kit
 V, P, B = r'Samples/{mic}/', 'Samples/perc/mid/', 'Samples/'
@@ -132,7 +160,7 @@ def tine(x, guess):  # a thumb piano: its own note is the strongest one, and the
 
 def loop(x):  # a seamless loop: finds two places that sound alike, evens out the level between them and blends the end into the start
     m = x.mean(1); W = 8192; top = min(len(x) - int(.35 * SR) - W, int(4.6 * SR)); lo = int(.55 * SR); best = (-9, 0, 0); gap = int(1.3 * SR)
-    if top - gap < lo: gap = max(int(.25 * SR), (top - lo) // 2)
+    if top - gap < lo + W: gap = max(int(.25 * SR), (top - lo) // 2)
     c = np.concatenate([[0], np.cumsum(m ** 2)])
     for E in np.linspace(max(lo + gap, top - int(1.2 * SR)), top, 14).astype(int):
         w = m[E - W:E]; seg = m[lo - W // 2:E - gap]
@@ -159,14 +187,16 @@ def pack(name, notes, kbps, mono):
 def voice(name, group, file, srcs, o):
     got = []
     for r, pat, l in srcs:
-        for m, f in find(r, pat): got.append([r, f, l, NOTES[m['n'].lower()] + 12 * int(m['o']) + o.get('oct', 12), m['n'] + m['o']])
+        for m, f in find(r, pat): 
+            g = m.groupdict(); i = g.get('i')  # named by note, or numbered from the lowest one up
+            got.append([r, f, l, o['first'] + int(i), i] if i else [r, f, l, NOTES[g['n'].lower().replace('s', '#')] + 12 * int(g['o']) + o.get('oct', 12), g['n'] + g['o']])
     if not got: raise SystemExit(f'{name}: nothing found')
     fetch({r: [g[1] for g in got if g[0] == r] for r in {g[0] for g in got}})
     notes, off = [], {}
     for r, f, l, k, nm in got:
         x = trim(read(r, f)); p = (tine if o.get('tine') else pitch)(x, k); off.setdefault(r + f.split('/')[-2], []).append(round((p - k) / 12)); notes.append(dict(k=k, l=l, x=x, p=p, src=r + f.split('/')[-2], nm=nm, f=f))
     for n in notes:  # the octave most of its set agrees on
-        v = off[n['src']]; o12 = 12 * max(set(v), key=v.count); d = n['p'] - n['k'] - o12; n['k'] += o12
+        v = off[n['src']]; o12 = o.get('by', 12 * max(set(v), key=v.count)); d = n['p'] - n['k'] - o12; n['k'] += o12
         if abs(d) > .6: d = 0; print('   ?', name, n['nm'], 'left out' if o.get('tine') else 'pitch unclear')
         if not o.get('near') and abs(d) > .04: n['k'] = round(n['k'] + d, 2)
     if o.get('tine'): notes = [n for n in notes if abs(n['p'] - n['k']) < .6]  # a tine the others drown out
@@ -179,6 +209,9 @@ def voice(name, group, file, srcs, o):
                 if k - last < o['step']: notes = [n for n in notes if n['l'] != l or round(n['k']) != k]
                 else: last = k
     notes.sort(key=lambda n: (n['l'], n['k'], n['f'])); fits = []
+    if o.get('loop'):  # too short to hold
+        for n in [n for n in notes if len(n['x']) < 1.7 * SR]: print('   ?', name, n['nm'], 'left out, only', round(len(n['x']) / SR, 2), 's')
+        notes = [n for n in notes if len(n['x']) >= 1.7 * SR]
     for n in notes:
         x = n['x']
         if o.get('loop'): n['x'], n['a'], n['e'], r = loop(fade(x, 400, 200)); fits.append(round(r, 2))

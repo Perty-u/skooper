@@ -207,7 +207,8 @@ let match = true; try { const m = localStorage.getItem(MKEY); match = m === null
 const setMatch = v => { match = v; $('kmatch').checked = v; try { localStorage.setItem(MKEY, v ? '1' : '0'); } catch {} };
 $('kmatch').checked = match;
 const CATS = ['Sampled', ...new Set(D.sounds.map(s => s[0]).filter(c => c !== 'Sampled')), 'Drum kits'], KITS = D.kits.map((k, i) => [1000 + i, k]);
-const inCat = c => c === 'Drum kits' ? KITS.filter(x => !SMP[x[0]]) : [...c === 'Sampled' ? mics().map(v => [v, SMP[v].n]) : [], ...D.sounds.map((s, i) => [i, s[1], s[0]]).filter(x => x[2] === c), ...c === 'Sampled' ? KITS.filter(x => SMP[x[0]]) : []];
+const HEADS = [...new Set(Z.voices.map(v => v.g))], under = ([v]) => HEADS.indexOf(SMP[v]?.g); // newer sampled voices have the last numbers, but go under their own heading
+const inCat = c => c === 'Drum kits' ? KITS.filter(x => !SMP[x[0]]) : [...c === 'Sampled' ? mics().map(v => [v, SMP[v].n]) : [], ...D.sounds.map((s, i) => [i, s[1], s[0]]).filter(x => x[2] === c).sort((a, b) => under(a) - under(b)), ...c === 'Sampled' ? KITS.filter(x => SMP[x[0]]) : []];
 const catOf = v => SMP[v] ? 'Sampled' : v >= 1000 ? 'Drum kits' : D.sounds[v]?.[0] ?? 'Sampled';
 /* slot: which of the track's two voices the list changes. adding: Stack is pressed and the second one isn't picked yet */
 let slot = 0, adding = false, shown = '';
