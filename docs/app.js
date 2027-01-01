@@ -13,6 +13,7 @@ const SAVE = 'skooper-song';
 let D, bytes, node, ac, S, sel = 4, base = 48, mbase = 48, st = { pos: 0, play: false, rec: -1 }, loopOn = -1;
 const post = m => node && node.port.postMessage(m);
 const isDrum = i => S.tr[i].v >= 1000, vname = v => v >= 1000 ? D.kits[v - 1000] : D.sounds[v][1];
+const second = i => S.tr[i].w ?? null, tname = i => vname(S.tr[i].v) + (second(i) === null ? '' : ` + ${vname(second(i))}`); // a track can stack a second voice
 // a long label and a short one for phones
 const two = (b, l, s = l) => { b.replaceChildren(...(l === s ? [l] : [el('span', 'lg', l), el('span', 'sm', s)])); return b; };
 const press = (b, on) => b.setAttribute('aria-pressed', on);
@@ -43,9 +44,10 @@ const cleanSong = o => { // a file can hold anything, so take only what fits
   if (!o || !Array.isArray(o.tr) || o.tr.length !== 5) throw new Error('not a loop');
   const spb = o.spb === 12 ? 12 : 16, bars = [1, 2, 4, 8].includes(o.bars) || Number.isInteger(o.bars) && o.bars > 8 && o.bars <= 400 ? o.bars : 4; // more than 8: a song from a MIDI file
   return { bpm: Math.round(num(o.bpm, 40, 220, 120)), bars, spb, sw: num(o.sw, 0, 100, 0), key: Math.round(num(o.key, 0, 11, 0)), minor: !!o.minor, nokey: !!o.nokey && !o.steps, steps: !!o.steps, chord: 'off', tr: o.tr.map(t => {
-    const v = Math.round(num(t?.v, 0, 999 + D.kits.length, 0)), a = t?.arp || {};
+    const known = x => x < 1000 && x >= D.sounds.length ? 0 : x, v = known(Math.round(num(t?.v, 0, 999 + D.kits.length, 0))), a = t?.arp || {};
+    const w = Number.isFinite(t?.w) ? known(Math.round(num(t.w, 0, 999 + D.kits.length))) : null;
     return {
-      v: v < 1000 && v >= D.sounds.length ? 0 : v, mute: !!t?.mute, vol: num(t?.vol, 0, 100, 80),
+      v, w: w !== null && w >= 1000 === v >= 1000 ? w : null, b: Math.round(num(t?.b, 0, 100, 50)), mute: !!t?.mute, vol: num(t?.vol, 0, 100, 80),
       P: Array.isArray(t?.P) && t.P.length >= 71 ? t.P.slice(0, 71).map(x => Math.round(num(x, -128, 127, 0))) : null,
       fx: [...Array(8)].map((_, k) => Math.round(num(t?.fx?.[k], k === 1 ? -100 : 0, k === 7 ? 4 : 100, 0))),
       ev: (Array.isArray(t?.ev) ? t.ev : []).slice(0, 8000).filter(e => Array.isArray(e) && e.length >= 4 && e.every(Number.isFinite) && e[0] >= 0 && e[0] < Math.max(8, bars) * spb).map(e => [e[0], Math.round(num(e[1], 0, 127)), Math.round(num(e[2], 1, 127)), num(e[3], 0.05, 8 * spb)]),
@@ -139,34 +141,81 @@ let match = true; try { const m = localStorage.getItem(MKEY); match = m === null
 const setMatch = v => { match = v; $('kmatch').checked = v; try { localStorage.setItem(MKEY, v ? '1' : '0'); } catch {} };
 $('kmatch').checked = match;
 const CATS = [...new Set(D.sounds.map(s => s[0])), 'Drum kits'];
-$('cat').append(...CATS.map(c => new Option(c)));
 const inCat = c => c === 'Drum kits' ? D.kits.map((k, i) => [1000 + i, k]) : D.sounds.map((s, i) => [i, s[1], s[0]]).filter(x => x[2] === c);
 const catOf = v => v >= 1000 ? 'Drum kits' : D.sounds[v][0];
-const setVoice = (i, v) => { const dr = isDrum(i); S.tr[i].v = v; post({ t: 'voice', i, v }); select(i); if (!dr) rehold(); };
+/* slot: which of the track's two voices the list changes. adding: Stack is pressed and the second one isn't picked yet */
+let slot = 0, adding = false, shown = '';
+const inSlot = () => slot ? second(sel) : S.tr[sel].v;
+const setVoice = (i, v) => {
+  const dr = isDrum(i), t = S.tr[i]; t.v = v; if (isDrum(i) !== dr) { t.w = null; slot = 0; adding = false; }
+  post({ t: 'voice', i, v }); select(i); if (!dr) rehold();
+};
+const setSecond = v => { S.tr[sel].w = v; adding = false; post({ t: 'stack', i: sel, v }); draw(); keys(); picker(); save(); };
+/* a note to choose by while nothing else plays this track: one from the middle of its part, or the key's own */
+const hear = (d = .9) => {
+  const t = S.tr[sel], ns = t.ev.map(e => e[1]).sort((a, b) => a - b), root = S.nokey ? 0 : S.key;
+  if (!live.size) post({ t: 'hear', i: sel, n: isDrum(sel) ? 36 : ns.length ? ns[ns.length >> 1] : (catOf(t.v) === 'Bass' ? 36 : 60) + root, d });
+};
 const voiceList = () => {
-  $('voices').replaceChildren(...inCat($('cat').value).map(([v, n]) => { const b = el('button', 'row', n); b.dataset.v = v; b.onclick = () => setVoice(sel, v); return b; }));
+  $('voices').replaceChildren(...inCat($('cat').value).map(([v, n]) => {
+    const b = el('button', 'row', n); b.dataset.v = v;
+    b.onclick = () => { if (slot) setSecond(v); else setVoice(sel, v); if (second(sel) !== null) hear(); };
+    return b;
+  }));
   markVoice();
 };
-const markVoice = () => { for (const b of $('voices').children) b.setAttribute('aria-current', +b.dataset.v === S.tr[sel].v); };
-$('cat').onchange = voiceList;
+const markVoice = () => { const o = slot ? S.tr[sel].v : second(sel); for (const b of $('voices').children) { b.setAttribute('aria-current', +b.dataset.v === inSlot()); if (+b.dataset.v === o) b.dataset.o = slot ? 1 : 2; else delete b.dataset.o; } };
+// the list and, only while there is something to stack, the two voices and the fader between them
+const picker = () => {
+  const t = S.tr[sel], w = second(sel), on = adding || w !== null; if (!on) slot = 0;
+  press($('stk'), on); $('stk').textContent = on ? 'Stack' : '+ Stack'; $('sk').hidden = !on; $('mxr').hidden = w === null;
+  $('sk').style.setProperty('--c', COL[sel]); $('vh').textContent = sheet ? `Track ${sel + 1}` : 'Voices';
+  [...$('sks').children].forEach((b, k) => { const v = k ? w : t.v; b.textContent = v === null ? 'Pick one below' : vname(v); press(b, slot === k); b.setAttribute('aria-label', `Voice ${k + 1}: ${b.textContent}`); });
+  if (!$('mix').matches(':active')) $('mix').value = t.b ?? 50; showMix();
+  // a second voice has to be the same kind as the first: a kit with a kit, a sound with a sound
+  const dr = isDrum(sel), cats = CATS.filter(c => !slot || (c === 'Drum kits') === dr), sig = [sel, slot, adding, inSlot(), cats.length, dr].join();
+  if (sig === shown) return markVoice();
+  shown = sig; const was = $('cat').value, v = inSlot(), want = v === null ? was : catOf(v);
+  $('cat').replaceChildren(...cats.map(c => new Option(c))); $('cat').value = cats.includes(want) ? want : cats[0]; voiceList();
+};
+const showMix = () => { const v = +$('mix').value, [a, b] = $('mxr').querySelectorAll('b'); a.textContent = 100 - v; b.textContent = v; $('mix').setAttribute('aria-valuetext', `${100 - v}% ${vname(S.tr[sel].v)}, ${v}% ${second(sel) === null ? '' : vname(second(sel))}`); };
+$('cat').onchange = () => { voiceList(); $('cat').blur(); };
+$('stk').onclick = () => {
+  if (second(sel) !== null) { slot = 0; setSecond(null); toast('Back to one voice. Undo brings the stack back.'); return; }
+  adding = !adding; slot = +adding; picker();
+};
+[...$('sks').children].forEach((b, k) => { b.onclick = () => { slot = k; picker(); if (inSlot() !== null) $('voices').querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' }); }; });
+{
+  const m = $('mix'); let beat; const end = () => { clearInterval(beat); beat = 0; };
+  m.oninput = () => { if (Math.abs(m.value - 50) < 3) m.value = 50; S.tr[sel].b = +m.value; showMix(); post({ t: 'mix', i: sel, v: +m.value }); };
+  m.onchange = () => { m.blur(); post({ t: 'sync' }); };
+  m.onpointerdown = () => { end(); hear(); beat = setInterval(hear, isDrum(sel) ? 500 : 1000); }; // repeats while you drag
+  for (const e of ['pointerup', 'pointercancel', 'blur']) addEventListener(e, end);
+}
+/* on smaller screens the same list opens over the page when you press a track's sound, and the keys stay free to play */
+let sheet = false;
+const openSheet = v => { sheet = v; if (!v) { adding = false; slot = 0; } document.querySelector('.voices').classList.toggle('open', v); picker(); if (v) $('voices').querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' }); };
+$('vx').onclick = () => openSheet(false);
 
 /* ---------- tracks ---------- */
 const R = COL.map((c, i) => {
   const r = el('div', 'tr'); r.style.setProperty('--c', c);
-  const num = el('button', 'num', i + 1), ct = el('div', 'ct'), vs = el('select', 'vs'), bt = el('div', 'bt'), rec = two(el('button', 'r'), 'Record', 'Rec'), mute = el('button', 'm', 'Mute'), clr = el('button', '', 'Clear');
+  const num = el('button', 'num', i + 1), ct = el('div', 'ct'), vs = el('select', 'vs'), vb = el('button', 'vb'), bt = el('div', 'bt'), rec = two(el('button', 'r'), 'Record', 'Rec'), mute = el('button', 'm', 'Mute'), clr = el('button', '', 'Clear');
   const lane = el('div', 'lane'), cv = el('canvas'), ph = el('u'), em = el('em'), vol = el('div', 'vol'), sl = el('input'), mt = el('div', 'mt'), mi = el('i');
   num.setAttribute('aria-label', `Track ${i + 1}, ${NAME[i]}`); vs.setAttribute('aria-label', `Voice of track ${i + 1}`);
   for (const c of CATS) { const g = document.createElement('optgroup'); g.label = c; g.append(...inCat(c).map(([v, n]) => new Option(n, v))); vs.append(g); }
+  const both = new Option('', 'both'); both.hidden = true; vs.append(both); // what the closed menu shows for two stacked voices
   vs.onchange = () => { setVoice(i, +vs.value); vs.blur(); };
+  vb.onclick = () => { const shut = sheet && sel === i; select(i); openSheet(!shut); };
   sl.type = 'range'; sl.min = 0; sl.max = 100; sl.setAttribute('aria-label', `Volume of track ${i + 1}`);
   sl.oninput = () => { S.tr[i].vol = +sl.value; sl.style.setProperty('--v', sl.value + '%'); post({ t: 'vol', i, v: +sl.value }); save(); };
-  mt.append(mi); vol.append(el('span', '', 'Volume'), sl, mt); bt.append(rec, mute, clr); ct.append(vs, bt); lane.append(cv, em, ph); r.append(num, ct, lane, vol);
+  mt.append(mi); vol.append(el('span', '', 'Volume'), sl, mt); bt.append(rec, mute, clr); ct.append(vs, vb, bt); lane.append(cv, em, ph); r.append(num, ct, lane, vol);
   num.onclick = lane.onclick = () => select(i);
   rec.onclick = () => { select(i); post({ t: 'rec', i }); };
   mute.onclick = () => { S.tr[i].mute = !S.tr[i].mute; post({ t: 'mute', i, v: S.tr[i].mute }); draw(); save(); };
   clr.onclick = () => { if (S.tr[i].ev.length) { post({ t: 'clear', i }); toast(`Track ${i + 1} cleared. Undo brings it back.`); } };
   $('tracks').append(r);
-  return { r, vs, rec, mute, clr, lane, cv, ph, em, sl, mi };
+  return { r, vs, vb, both, rec, mute, clr, lane, cv, ph, em, sl, mi };
 });
 const paint = i => {
   const { cv, lane, em } = R[i], t = S.tr[i], w = lane.clientWidth, h = lane.clientHeight, q = Math.min(2, devicePixelRatio || 1), L = S.bars * S.spb;
@@ -195,7 +244,7 @@ const draw = () => {
   R.forEach((r, i) => {
     const t = S.tr[i];
     r.r.classList.toggle('sel', i === sel); r.r.classList.toggle('mu', t.mute); press(r.mute, t.mute);
-    r.vs.value = t.v; r.sl.value = t.vol; r.sl.style.setProperty('--v', t.vol + '%'); r.clr.disabled = !t.ev.length;
+    r.both.textContent = r.vb.textContent = tname(i); r.vs.value = second(i) === null ? t.v : 'both'; r.vb.setAttribute('aria-label', `Voice of track ${i + 1}: ${tname(i)}`); r.sl.value = t.vol; r.sl.style.setProperty('--v', t.vol + '%'); r.clr.disabled = !t.ev.length;
     paint(i);
   });
   if (document.activeElement !== $('bpm')) $('bpm').value = S.bpm;
@@ -215,7 +264,7 @@ const draw = () => {
   $('anote').textContent = dr ? 'This track plays drums. Pick another track for arpeggios and chords.' : a.mode === 'steps' ? 'Hold a low and a high note. It walks the scale between them.' : a.mode === 'off' ? '' : 'Hold a few notes. The pattern follows the loop and records with it.';
   if (!label.t) label();
 };
-const select = i => { const kind = isDrum(sel) + base; sel = i; post({ t: 'sel', i }); $('cat').value = catOf(S.tr[i].v); voiceList(); draw(); keys(); };
+const select = i => { if (i !== sel) { slot = 0; adding = false; } sel = i; post({ t: 'sel', i }); picker(); draw(); keys(); };
 
 /* ---------- glide and effects ---------- */
 // name, what a screen reader says, and which drum tracks lack. In the order the worklet keeps them
@@ -377,7 +426,7 @@ const cap = k => { const e = el('kbd', '', CAPS[k]); e.setAttribute('aria-hidden
 navigator.keyboard?.getLayoutMap?.().then(m => { CAPS = PCODE.map((c, i) => m.get(c)?.toUpperCase() || CAPS[i]); kt = ''; keys(); }).catch(() => {});
 const keys = () => {
   const dr = isDrum(sel), id = dr + ',' + base + ',' + sel;
-  $('kt').textContent = dr ? `Drums: ${vname(S.tr[sel].v)}` : `Keys: ${vname(S.tr[sel].v)}`;
+  $('kt').textContent = dr ? `Drums: ${tname(sel)}` : `Keys: ${tname(sel)}`;
   $('odn').parentNode.style.visibility = dr ? 'hidden' : '';
   $('kb').className = dr ? 'dr' : ''; $('kb').style.setProperty('--c', COL[sel]);
   guide();
@@ -629,7 +678,7 @@ const tick = t => {
   R.forEach((r, i) => { r.ph.style.transform = `translateX(${x * r.lane.clientWidth}px)`; r.mi.style.transform = `scaleX(${Math.min(1, st.pk ? st.pk[i] : 0)})`; });
 };
 const heard = m => {
-  if (m.t === 'song') { S = { ...S, ...m.song }; $('undo').disabled = !m.undo; draw(); keys(); markVoice(); save(); }
+  if (m.t === 'song') { S = { ...S, ...m.song }; $('undo').disabled = !m.undo; draw(); keys(); picker(); save(); }
   if (m.t === 'st') {
     const ch = m.play !== st.play || m.rec !== st.rec || (m.pos < 0) !== (st.pos < 0);
     const same = m.on.length === lit.size && m.on.every(n => lit.has(n));

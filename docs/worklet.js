@@ -59,6 +59,45 @@ class Engine {
   off() { for (let n = 0; n < 128; n++) this.x.trk_note_off(SYN, n); }
 }
 
+/* what a track plays: one sound, or two stacked ones with a blend between them. The second engine exists only while it is in use */
+class Stack {
+  constructor(make) { this.make = make; this.a = make(); this.b = null; this.mix = 50; this.ga = 1; this.gb = 0; this.tempo = 120; }
+  get x() { return this.a.x; }
+  get drum() { return this.a.drum; }
+  get fx() { return this.a.fx; }
+  set fx(v) { this.both(e => { e.fx = v; }); }
+  get quiet() { return this.a.quiet; }
+  set quiet(v) { this.a.quiet = v; }
+  both(f) { f(this.a); if (this.b) f(this.b); }
+  voice(id, P) { this.a.voice(id, P); }
+  second(id, held = []) { // null takes it away. Notes that are sounding get the new sound too
+    if (id === null) { this.b = null; return; }
+    if (!this.b) { this.b = this.make(); this.b.fx = this.a.fx; this.b.pb = this.a.pb; this.b.vib = this.a.vib; this.gb = 0; }
+    this.b.voice(id, null); this.b.bpm(this.tempo); this.b.bend(this.b.pb);
+    for (const n of held) if (!this.b.drum) this.b.on(n, 100);
+    this.quiet = 0;
+  }
+  bpm(v) { this.tempo = v; this.both(e => e.bpm(v)); }
+  setFx(v) { this.both(e => e.setFx(v)); }
+  bend(v) { this.both(e => e.bend(v)); }
+  mod(v) { this.both(e => e.mod(v)); }
+  on(n, v) { this.both(e => e.on(n, v)); }
+  noff(n) { this.both(e => e.noff(n)); }
+  off() { this.both(e => e.off()); }
+  /* the blend keeps the loudness even all the way: each side follows a quarter of a circle */
+  render(y) {
+    const th = this.mix / 100 * Math.PI / 2, a0 = this.ga, b0 = this.gb, ta = this.b ? Math.cos(th) : 1, tb = Math.sin(th);
+    let a1 = a0 + (ta - a0) * 0.12, b1 = b0 + (tb - b0) * 0.12;
+    if (Math.abs(a1 - ta) < 1e-4) a1 = ta;
+    const add = (e, g0, g1, first) => {
+      const s = new Int32Array(e.x.memory.buffer, e.run(), 64), d = (g1 - g0) / 32;
+      for (let i = 0; i < 64; i++) { const z = s[i] / 32768 * (g0 + d * ((i >> 1) + 1)); y[i] = first ? z : y[i] + z; }
+    };
+    add(this.a, a0, a1, true); if (this.b) add(this.b, b0, b1, false);
+    this.ga = a1; this.gb = b1;
+  }
+}
+
 /* a track's filter, with resonance: left of the middle takes the top off, right takes the bottom off */
 class Filter {
   constructor() { this.s = [0, 0, 0, 0]; this.v = 0; this.r = 0; }
@@ -96,7 +135,7 @@ class Core {
     this.post = post;
     const m = new WebAssembly.Module(bytes);
     this.t = [];
-    for (let i = 0; i < 5; i++) this.t.push({ e: new Engine(m), v: 0, P: null, ev: [], vol: 80, mute: false, arp: { mode: 'off', rate: 2, oct: 1, hold: false }, g: 0, pk: 0, cnt: new Map(), offs: [], keys: new Map(), held: [], down: 0, ai: 0, rec: null, fx: NOFX, filter: new Filter(), stut: new Stutter(), buf: new Float32Array(64) });
+    for (let i = 0; i < 5; i++) this.t.push({ e: new Stack(() => new Engine(m)), v: 0, P: null, w: null, b: 50, ev: [], vol: 80, mute: false, arp: { mode: 'off', rate: 2, oct: 1, hold: false }, g: 0, pk: 0, cnt: new Map(), offs: [], keys: new Map(), held: [], down: 0, ai: 0, rec: null, fx: NOFX, filter: new Filter(), stut: new Stutter(), buf: new Float32Array(64) });
     this.s = { bpm: 120, bars: 4, spb: 16, sw: 0, key: 0, minor: false, nokey: false, chord: 'off' };
     this.play = false; this.pos = 0; this.free = 0; this.rec = -1; this.sel = 0; this.snap = 1; this.click = false;
     this.lat = 0; this.sus = false; this.susKeys = []; this.undo = []; this.clk = null; this.n = 0; this.seed = 1;
@@ -105,7 +144,7 @@ class Core {
 
   /* ---- song state ---- */
   song() {
-    return { ...this.s, tr: this.t.map(t => ({ v: t.v, P: t.P, ev: t.ev.map(e => [e.p, e.n, e.v, e.d]), vol: t.vol, mute: t.mute, arp: { ...t.arp }, fx: t.fx })) };
+    return { ...this.s, tr: this.t.map(t => ({ v: t.v, P: t.P, w: t.w, b: t.b, ev: t.ev.map(e => [e.p, e.n, e.v, e.d]), vol: t.vol, mute: t.mute, arp: { ...t.arp }, fx: t.fx })) };
   }
   send() { this.post({ t: 'song', song: this.song(), undo: this.undo.length }); }
   mark() { this.undo.push(this.song()); if (this.undo.length > 20) this.undo.shift(); }
@@ -118,6 +157,7 @@ class Core {
       const t = this.t[i];
       this.quiet(t); t.fx = NOFX.map((d, k) => q.fx?.[k] ?? d); t.e.fx = t.fx;
       if (q.v !== t.v || q.P || t.P) { t.v = q.v; t.P = q.P || null; t.e.voice(t.v, t.P); } else t.e.setFx(t.fx);
+      t.b = t.e.mix = q.b ?? 50; this.second(t, q.w ?? null);
       t.ev = q.ev.map(e => ({ p: e[0], n: e[1], v: e[2], d: e[3] }));
       this.sort(t);
       if (q.vol !== undefined) t.vol = q.vol;
@@ -126,6 +166,8 @@ class Core {
     });
     this.tempo(this.s.bpm);
   }
+  /* the track's second sound, or null. A drum kit only goes with a drum kit */
+  second(t, w) { if (w !== null && w >= 1000 !== t.v >= 1000) w = null; if (w !== t.w) { t.w = w; t.e.second(w, [...t.cnt.keys()]); } }
   tempo(b) { this.s.bpm = Math.min(220, Math.max(40, Math.round(b))); this.t.forEach(t => t.e.bpm(this.s.bpm)); }
   sort(t) { t.ev.sort((a, b) => a.p - b.p); }
   setBars(b) {
@@ -288,8 +330,7 @@ class Core {
       }
       const e = t.e, g = t.mute ? 0 : (t.vol / 80) ** 2;
       if (e.quiet < 1500) {
-        const p = e.run(), s = new Int32Array(e.x.memory.buffer, p, 64);
-        const y = t.buf; for (let i = 0; i < 64; i++) y[i] = s[i] / 32768;
+        const y = t.buf; e.render(y);
         t.filter.run(y, t.fx[FX.filter], t.fx[FX.reso]); t.stut.run(y, t.fx[FX.stutter], playing ? a : f, dt);
         let mx = 0;
         for (let i = 0; i < 32; i++) {
@@ -342,7 +383,12 @@ class Core {
       case 'clearall': this.mark(); for (const x of this.t) { for (const o of x.offs) this.end(x, o.n); x.offs = []; x.ev = []; } this.send(); break;
       case 'undo': if (this.undo.length) { this.rec = -1; this.apply(this.undo.pop()); this.send(); } break;
       case 'load': if (m.mark) this.mark(); this.rec = -1; if (m.stop && this.play) this.stop(); this.apply(m.song); if (m.play && !this.play) this.go(false); this.send(); break;
-      case 'voice': this.quiet(t); t.v = m.v; t.P = null; t.e.voice(m.v, null); this.send(); break;
+      case 'voice': this.quiet(t); t.v = m.v; t.P = null; t.e.voice(m.v, null); this.second(t, t.w); this.send(); break;
+      case 'stack': if (m.v === null && t.w !== null) this.mark(); this.second(t, m.v); this.send(); break;
+      case 'mix': t.b = t.e.mix = m.v; break;
+      case 'hear': // a short note to compare sounds by, unless the track is already sounding or the loop plays it. It never records
+        if (t.cnt.size || this.play && t.ev.length) break;
+        this.start(t, m.n, 96); t.offs.push({ a: this.free + m.d * this.s.bpm / 15, n: m.n, free: true }); break;
       case 'vol': t.vol = m.v; break;
       case 'fx': t.fx = t.fx.map((v, k) => k === m.k ? m.v : v); t.e.setFx(t.fx); break;
       case 'fxoff': this.mark(); t.fx = NOFX; t.e.setFx(t.fx); this.send(); break;

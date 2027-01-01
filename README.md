@@ -6,7 +6,7 @@ A five-track loop maker that runs in the browser, for any MIDI keyboard. It uses
 
 Use Chrome or Edge on a computer or an Android phone. Plug the keyboard in by USB, press Start and allow MIDI. Touch, a mouse and the computer's keys work too.
 
-- Five tracks that share one clock, each with record, clear, mute, volume and its own voice or drum kit
+- Five tracks that share one clock, each with record, clear, mute, volume and its own voice or drum kit, or two stacked ones with a blend fader
 - 43 loop packs, with effects set to suit each genre. They fill tracks 1 to 4 and leave track 5 for you
 - Opens MIDI files (.mid) from your device and spreads the parts over tracks 1 to 4. They stay in the browser
 - Chords from one key, and arpeggios that stay in time with the loop
@@ -17,7 +17,7 @@ Use Chrome or Edge on a computer or an Android phone. Plug the keyboard in by US
 
 - `docs/` is the site. `worklet.js` holds the looper, `app.js` the page, `boat.js` the boat scene, `midifile.js` the MIDI file reader, `engine.wasm` the sound engine and `data.json` the loop packs and voice names. There is no build step. After any change there, raise the `?v=` numbers in `index.html`, or browsers keep the old files for a while.
 - `tools/genre.js` lists the effects of every loop. After a change, run `levels.js` (keeps the volume the same) and `data.js`.
-- `tools/` holds the scripts that made `engine.wasm` and `data.json` from the browser version of Skoop (`patch.js`, `extract.js`, `data.js`; they expect that file in `/tmp/ref`), and the tests (`test.js`, `ui.js`, `steps.js`, `sizes.js` for phones, `desk.js` for computers, `midi.js` for the MIDI button, `touch.js` for several fingers at once, `jam.js` for effects, saved loops, the position strip, loop keys, the keyboard and the boat; run them from the repo root). `icon.js` draws the page icons from Skoop's start-up animation. `loops.json` is the output of `extract.js`, which the tests and `data.js` read.
+- `tools/` holds the scripts that made `engine.wasm` and `data.json` from the browser version of Skoop (`patch.js`, `extract.js`, `data.js`; they expect that file in `/tmp/ref`), and the tests (`test.js`, `ui.js`, `steps.js`, `sizes.js` for phones, `desk.js` for computers, `midi.js` for the MIDI button, `stack.js` for stacked voices, `touch.js` for several fingers at once, `jam.js` for effects, saved loops, the position strip, loop keys, the keyboard and the boat; run them from the repo root). `icon.js` draws the page icons from Skoop's start-up animation. `loops.json` is the output of `extract.js`, which the tests and `data.js` read.
 
 ## License and credits
 

@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
 <link rel="icon" href="icon-32.png" sizes="32x32" type="image/png"><link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=20261231b"></head>
+<link rel="stylesheet" href="style.css?v=20270101a"></head>
 <body>
 <div id="pb"><button id="pp" aria-label="Play" aria-pressed="false"><i></i></button><b id="pc">–</b><div id="ps"></div><button id="pr" aria-label="Record" aria-pressed="false"><i></i><span>5</span></button></div>
 <div id="app">
@@ -21,7 +21,9 @@
 <div class="body">
   <section class="loops card" aria-labelledby="lh"><div class="lhd"><h2 id="lh">Loops</h2><div class="grp"><button id="lopen" class="b" aria-label="Open a MIDI file or a saved loop">Open</button><button id="lsave" class="b">Save</button></div></div><div id="loops" class="scroll"><div id="mine"></div></div></section>
   <section class="screen" aria-label="Tracks"><div class="top"><div class="ruler" id="ruler"></div><button id="call">Clear all</button></div><div id="tracks"></div></section>
-  <section class="voices card" aria-labelledby="vh"><h2 id="vh">Voices</h2><select id="cat" aria-label="Kind of voice"></select><div id="voices" class="scroll"></div></section>
+  <section class="voices card" aria-labelledby="vh"><div class="vhd"><h2 id="vh">Voices</h2><button id="stk" class="b tg" aria-pressed="false" title="Play two voices at once">+ Stack</button><button id="vx" class="b">Done</button></div>
+    <div id="sk" hidden><div id="sks" role="group" aria-label="Which voice the list changes"><button></button><button></button></div><div id="mxr"><b></b><input id="mix" type="range" min="0" max="100" value="50" aria-label="Blend between the two voices"><b></b></div></div>
+    <select id="cat" aria-label="Kind of voice"></select><div id="voices" class="scroll"></div></section>
 </div>
 <section id="fx" role="group" aria-label="Glide and effects"></section>
 <div class="two">
@@ -62,6 +64,7 @@
 <p><b>Snap</b> moves your notes onto the beat. <b>Click</b> turns on a metronome. <b>Bars</b> sets how long the loop is.</p></div>
 <div><h3>Shape the sound</h3><ul>
 <li>Press a track’s sound name to change its sound, or make it a drum kit.</li>
+<li><b>Stack</b>, next to <b>Voices</b>, plays two voices at once. Pick the second one from the list, then drag the blend fader: left is all the first voice, right is all the second. You hear it while you choose. Press a voice’s name above the fader to change that one, and <b>Stack</b> again to go back to one voice. On a phone, press the track’s sound name first. Drum kits stack with other drum kits.</li>
 <li>Drag a track’s slider to set its volume. <b>Mute</b> silences it.</li>
 <li>The eight sliders under the tracks change the track you chose. Each loop comes with some of them turned up on tracks 1 to 4, to suit its style. Your own track 5 starts with all of them off. <b>Glide</b> makes each note slide from the last one. <b>Drive</b>, <b>Chorus</b>, <b>Delay</b> and <b>Reverb</b> add more as you go right.</li>
 <li><b>Filter</b> darkens the sound to the left and thins it to the right. <b>Reso</b> makes the filter sharper, so use the two together. <b>Stutter</b> repeats the start of every beat.</li>
@@ -110,5 +113,5 @@
 <p>It goes into My loops in this browser. The file isn’t sent anywhere.</p>
 <div class="grp"><button class="b go">Load and play</button><button id="mfx" class="b" type="button">Cancel</button></div></form></dialog>
 <div id="toast" role="status"></div>
-<script src="boat.js?v=20261231b"></script><script src="midifile.js?v=20261231b"></script><script src="app.js?v=20261231b"></script>
+<script src="boat.js?v=20270101a"></script><script src="midifile.js?v=20270101a"></script><script src="app.js?v=20270101a"></script>
 </body></html>
