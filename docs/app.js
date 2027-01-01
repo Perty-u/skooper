@@ -619,6 +619,27 @@ const ctlList = () => {
 };
 $('mcr').onclick = () => { aims = {}; keepAims(); ctlList(); if (modOn !== undefined) { post({ t: 'mod', i: modOn, v: 0 }); modOn = undefined; } };
 $('mcx').onclick = () => $('mc').close();
+/* the SMK-37's 16 pads (DAW mode, channel 10). Bank A is the drums, in the order its own drum kit has them: from Kick at the top left
+ * to Cowbell at the bottom right. Bank B, top row: mute tracks 1 to 5, the loop before, the next loop, Undo. Bottom row: pick tracks 1 to 5 */
+const PADS = 36, PADS2 = 52, padLane = n => LANES[n >= PADS + 8 ? n - PADS - 8 : n - PADS + 8][0];
+const stepLoop = d => {
+  const now = D.loops[loopOn] ? loopOn : d > 0 ? -1 : 0, r = $('loops').querySelector(`.row[data-i="${(now + d + D.loops.length) % D.loops.length}"]`), c = $('loops'), a = r.getBoundingClientRect(), b = c.getBoundingClientRect();
+  r.click(); c.scrollTop += a.top - b.top - (b.height - a.height) / 2; c.scrollLeft += a.left - b.left - (b.width - a.width) / 2; // only the list scrolls, never the page
+};
+const padB = n => {
+  const i = (n - PADS2) % 8;
+  if (n < PADS2 + 8) { if (i < 5) select(i); }
+  else if (i < 5) { R[i].mute.onclick(); toast(`Track ${i + 1} ${S.tr[i].mute ? 'muted' : 'on'}`); }
+  else if (i < 7) stepLoop(i === 5 ? -1 : 1);
+  else if (!$('undo').disabled) { $('undo').onclick(); toast('Undone'); }
+};
+const padDrum = (id, n, v) => { // plays your track if it has drums, or else the loop's
+  const ds = [3, 4, 0, 1, 2].filter(isDrum), i = isDrum(sel) ? sel : ds.find(i => !S.tr[i].mute) ?? ds[0];
+  if (i === undefined) return toast('The pads need a drum kit. Pick one for any track.');
+  noteOn(id, padLane(n), v, i);
+  if (S.tr[i].mute) toast(`Track ${i + 1} is muted, so the pads are silent`);
+  else if (st.rec >= 0 && st.rec !== i) toast(`The pads play track ${i + 1}. Record that track to keep them.`);
+};
 const midiMsg = (e, from) => {
   const [s, a, b] = e.data, c = s & 15, type = s & 0xf0, id = 'm' + c + '.' + a;
   // the play and stop buttons on keyboards that have them (MIDI Start, Continue and Stop)
@@ -626,6 +647,7 @@ const midiMsg = (e, from) => {
   if (s >= 0xf0) return;
   if (type === 0x90 && b) {
     $('midi').classList.add('hit'); clearTimeout(midiMsg.t); midiMsg.t = setTimeout(() => $('midi').classList.remove('hit'), 150);
+    if (c === 9 && isSmk(from) && a >= PADS && a < PADS2 + 16) return a < PADS2 ? padDrum(id, a, b) : padB(a);
     if (c === 9) { // the drum channel: standard drum notes
       const i = isDrum(sel) ? sel : [3, 4, 0, 1, 2].find(isDrum);
       if (i !== undefined) return noteOn(id, LANES[a < 35 || a > 81 ? 0 : GM[a - 35]][0], b, i);
@@ -691,7 +713,7 @@ const midiTry = async () => {
   if (why !== 'ok') { const again = $('mh').open && $('mhh').textContent === HELP[why][0]; midiHelp(why); if (again) { b.textContent = 'Still not found'; setTimeout(() => { b.textContent = 'Try again'; }, 1500); } }
   else { if ($('mh').open) $('mh').close(); toast(`${$('midi').lastChild.textContent} is connected. Play a key.`); }
 };
-$('midi').onclick = () => { if (!$('midi').classList.contains('on')) return midiTry(); ctlList(); $('mct').textContent = $('midi').lastChild.textContent; $('mc').showModal(); };
+$('midi').onclick = () => { if (!$('midi').classList.contains('on')) return midiTry(); ctlList(); $('mct').textContent = $('midi').lastChild.textContent; $('mcp').hidden = ![...ma.inputs.values()].some(i => i.state === 'connected' && isSmk(i)); $('mc').showModal(); };
 $('mhr').onclick = () => $('mhr').dataset.why === 'blocked' ? location.reload() : midiTry();
 $('mhx').onclick = () => $('mh').close();
 
