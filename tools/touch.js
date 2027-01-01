@@ -21,7 +21,7 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, x ? '' : JSON.s
   await tap(1, '#oup'); ok('octave up moves the held key', await on() === '60', await on());
   await tap(1, '#oup'); await tap(1, '#odn'); await tap(1, '#odn'); ok('and back, one step per tap', await on() === '48', await on());
   await tap(1, '#types [data-v=M]'); ok('chord on under the held key', await on() === '48,52,55', await on());
-  await tap(1, '#types [data-v=off]'); ok('chord off again', await on() === '48', await on());
+  await tap(1, '#con'); ok('chord off again', await on() === '48', await on());
   await lift(0); ok('lets go cleanly', await on() === '', await on());
 
   await press(0, '#kb [data-k="0"]'); await press(1, '#kb [data-k="7"]');
@@ -32,7 +32,7 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, x ? '' : JSON.s
   await tap(2, '#ahold'); await lift(1); await lift(0); g = await over(900); ok('Hold keeps it going', g === '60,67,72,79', g);
   await tap(0, '#odn'); g = await over(900); ok('octave moves it hands free', g === '48,55,60,67', g);
   await tap(0, '#ahold'); await wait(200); ok('stops', await on() === '', await on());
-  await tap(0, '#amode [data-v=off]'); ok('one finger: one click per tap', (await song()).tr[4].arp.mode === 'off');
+  await tap(0, '#aon'); ok('one finger: one click per tap', (await song()).tr[4].arp.mode === 'off');
 
   await press(0, '#kb [data-k="0"]');
   await tap(1, '#play'); ok('Play while holding', await p.evaluate(() => skooper.state.play)); await tap(1, '#play'); ok('Stop while holding', await p.evaluate(() => !skooper.state.play));
