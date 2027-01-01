@@ -16,7 +16,7 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, e);
     let s = await S(); ok(name + ' loop loads and plays', (await st()).play && s.tr[0].ev.length > 0, s.bpm + ' ' + (await st()).pk.map(x => x.toFixed(2)));
     const a = (await st()).pos, t0 = Date.now(); await p.waitForTimeout(1500); ok(name + ' clock runs in real time', Math.abs(((await st()).pos - a) / (s.bpm / 15) - (Date.now() - t0) / 1000) < 0.15);
     // record track 5 from the MIDI keyboard
-    await p.click('#tracks .tr:nth-child(5) .r'); await p.evaluate(() => fake(0x90, 72, 100)); await p.waitForTimeout(300); await p.screenshot({ path: `/tmp/${name}-rec.png` }); await p.evaluate(() => fake(0x80, 72, 0)); await p.waitForTimeout(300);
+    await p.click('#tracks .tr:nth-child(5) .r'); await p.waitForFunction(() => skooper.state.rec === 4); await p.evaluate(() => fake(0x90, 72, 100)); await p.waitForTimeout(300); await p.screenshot({ path: `/tmp/${name}-rec.png` }); await p.evaluate(() => fake(0x80, 72, 0)); await p.waitForFunction(() => skooper.song.tr[4].ev.length, null, { timeout: 4000 }).catch(() => {});
     s = await S(); ok(name + ' MIDI note recorded', s.tr[4].ev.length === 1 && s.tr[4].ev[0][1] === 72, JSON.stringify(s.tr[4].ev));
     await p.click('#tracks .tr:nth-child(5) .r');
     // chord + arp
