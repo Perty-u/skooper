@@ -36,6 +36,8 @@ class Engine {
     this.setFx(this.fx);
     this.quiet = 0; this.settle = 80; this.x.frame(); this.ownEnv(); this.setEnv(env); this.x.audio(32); // once right now, or a note that starts with the loop is silent
   }
+  get scale() { return 1 / 32768; }
+  block() { return new Int32Array(this.x.memory.buffer, this.run(), 64); }
   /* the engine finishes some voice changes (FM patches) in its screen loop: run that a few times after a change */
   run() { if (this.settle && this.settle-- % 20 === 1) this.x.frame(); if (this.vib) this.wave(); return this.x.audio(32); }
   bpm(b) { this.dv.setInt16(BPM, b, true); }
@@ -82,9 +84,123 @@ class Engine {
   off() { for (let n = 0; n < 128; n++) this.x.trk_note_off(SYN, n); }
 }
 
+/* A sampled voice: recordings of a real instrument, played at the pitch of each note. It takes the same calls as an Engine.
+ * The recordings come from the page once they are downloaded; until then it is silent. Each has its root note (k), layer (l: 0 is
+ * soft), level (g), loop (a to e, or none) and the sound itself (L and R, 16 bit, R only in stereo) */
+const POLY = 24, CHOKE = { 42: 46, 44: 46 }; // a closed hat stops the open one
+class Bank {
+  constructor(z, drum) {
+    this.z = z; this.layers = z.reduce((m, r) => Math.max(m, r.l), 0) + 1; this.drum = drum; this.map = [];
+    for (let l = 0; l < this.layers; l++) this.map.push([...Array(128)].map((_, n) => this.near(l, n)));
+    this.turn = new Map();
+  }
+  /* the recordings closest to a note, all of the same pitch: they take turns, so a repeated note never sounds the same twice in a row */
+  near(l, n) {
+    let best = 1e9, at = null; const cost = r => Math.abs(r.k - n) + (r.l === l ? 0 : this.drum ? .5 : 4);
+    for (const r of this.z) if (cost(r) < best) { best = cost(r); at = r; }
+    return this.drum && at.k !== n ? [] : this.z.filter(r => r.l === at.l && Math.round(r.k) === Math.round(at.k));
+  }
+  pick(n, v) {
+    const l = Math.min(this.layers - 1, this.layers === 1 ? 0 : v < 78 ? 0 : 1), a = this.map[l][n]; if (a.length < 2) return a[0];
+    const k = l * 128 + n, i = ((this.turn.get(k) ?? -1) + 1) % a.length; this.turn.set(k, i); return a[i];
+  }
+}
+class Sampler {
+  constructor(banks, meta) {
+    this.banks = banks; this.meta = meta; this.vs = []; this.fx = NOFX; this.drum = false; this.quiet = 9999; this.pb = this.vib = this.lfo = 0; this.env0 = OWNENV; this.last = 0; this.age = 0; this.tempo = 120;
+    this.y = new Float32Array(64); this.out = new Effects();
+  }
+  get scale() { return 1; }
+  voice(id, P, env = OWNENV) { this.vs.length = 0; this.id = id; this.drum = id >= 1000; this.env0 = this.drum ? OWNENV : [0, this.meta[id].r]; this.last = 0; this.setEnv(env); this.setFx(this.fx); this.quiet = 0; }
+  setEnv(env) { const [a, r] = env.map((v, i) => v ?? this.env0[i] ?? 0); this.up = a ? 32 / (ms(a) * 44.1) : 1; this.down = 1 - Math.exp(-32 / (ms(r) * 44.1 / 3)); }
+  setFx(fx) { this.fx = fx; }
+  bpm(b) { this.tempo = b; }
+  bend(v) { this.pb = v; }
+  mod(v) { this.vib = v; }
+  on(n, v) {
+    const b = this.banks.get(this.id), z = b && b.pick(n, v); if (!z) return;
+    this.quiet = 0;
+    for (const o of this.vs) if (o.n === n || this.drum && CHOKE[n] === o.n) o.cut = true; // the same string or drum again: the last one stops, without a click
+    if (this.vs.length >= POLY) { let w = 0; this.vs.forEach((o, i) => { const q = this.vs[w]; if (o.cut !== q.cut ? o.cut : o.held !== q.held ? !o.held : o.age < q.age) w = i; }); this.vs.splice(w, 1); }
+    const g = this.fx[FX.glide], from = g && !this.drum && this.last ? this.last : n; this.last = n;
+    this.vs.push({ n, z, p: 0, e: this.up >= 1 ? 1 : 0, at: from, go: g ? (n - from) / (ms(36 + g * .6) * 44.1 / 32) : 0, held: true, cut: false, age: this.age++, g: z.g * (v / 100) ** 1.3, a: b.layers > 1 || v >= 90 ? 1 : .2 + .8 * (v / 90) ** 2, l: 0, r: 0 });
+  }
+  noff(n) { if (!this.drum) for (const o of this.vs) if (o.n === n) o.held = false; }
+  off() { for (const o of this.vs) o.held = false; if (this.drum) this.vs.forEach(o => { o.cut = true; }); }
+  block() {
+    const y = this.y; y.fill(0); let wob = 0;
+    if (this.vib) { this.lfo = (this.lfo + 5.6 * 32 / 44100) % 1; wob = Math.sin(this.lfo * 2 * Math.PI) * this.vib * 19; } else this.lfo = 0;
+    const bend = this.drum ? 0 : Math.max(-8192, Math.min(8191, this.pb + wob)) / 4096;
+    for (let i = this.vs.length - 1; i >= 0; i--) if (!this.play(this.vs[i], y, bend)) this.vs.splice(i, 1);
+    this.out.run(y, this.fx, this.tempo, this.drum); return y;
+  }
+  /* 32 samples of one note. Reads between the recorded samples with a curve through four of them */
+  play(o, y, bend) {
+    const { L, R, a, e: end, k } = o.z, loop = end > 0, stop = loop ? end : L.length - 3;
+    if (o.go) { o.at += o.go; if ((o.n - o.at) * o.go <= 0) { o.at = o.n; o.go = 0; } }
+    const st = this.drum ? 1 : 2 ** ((o.at + bend - k) / 12), e0 = o.e; let e1 = o.cut ? e0 - .2 : o.held ? Math.min(1, e0 + this.up) : e0 * (1 - this.down); if (e1 < .0004 && (o.cut || !o.held)) e1 = 0;
+    o.e = e1; const g = o.g / 32768, d = (e1 - e0) / 32; let p = o.p;
+    for (let i = 0; i < 32; i++) {
+      if (p >= stop) { if (!loop) { o.e = 0; break; } p -= end - a; }
+      const q = p | 0, f = p - q, m = (e0 + d * i) * g, x0 = q ? L[q - 1] : 0, x1 = L[q], x2 = L[q + 1], x3 = L[q + 2], c1 = .5 * (x2 - x0), c2 = x0 - 2.5 * x1 + 2 * x2 - .5 * x3, c3 = .5 * (x3 - x0) + 1.5 * (x1 - x2);
+      o.l += o.a * ((((c3 * f + c2) * f + c1) * f + x1) * m - o.l); y[2 * i] += o.l;
+      if (R) { const r0 = q ? R[q - 1] : 0, r1 = R[q], r2 = R[q + 1], r3 = R[q + 2], k1 = .5 * (r2 - r0), k2 = r0 - 2.5 * r1 + 2 * r2 - .5 * r3, k3 = .5 * (r3 - r0) + 1.5 * (r1 - r2); o.r += o.a * ((((k3 * f + k2) * f + k1) * f + r1) * m - o.r); y[2 * i + 1] += o.r; } else y[2 * i + 1] += o.l;
+      p += st;
+    }
+    o.p = p; return o.e > 0;
+  }
+}
+/* drive, chorus, delay and reverb for sampled voices, which don't pass through the engine that has its own. Each costs nothing while its slider is off */
+const COMB = [1557, 1617, 1491, 1422, 1277, 1356, 1188, 1116], ALL = [225, 556];
+class Effects {
+  constructor() { this.v = [0, 0, 0, 0]; this.ph = 0; }
+  run(y, fx, bpm, drum) {
+    const to = [drum ? 0 : fx[FX.drive], drum ? 0 : fx[FX.chorus], fx[FX.delay], fx[FX.reverb]], v = this.v;
+    for (let i = 0; i < 4; i++) v[i] = to[i] || v[i] > .3 ? v[i] + (to[i] - v[i]) * .03 : 0;
+    if (v[0]) { const g = 1 + (v[0] / 100) ** 1.5 * 14, c = .3 / Math.tanh(.3 * g); for (let i = 0; i < 64; i++) y[i] = Math.tanh(y[i] * g) * c; }
+    if (v[1]) this.chorus(y, v[1] / 100);
+    if (v[2] || this.ring > 0) this.delay(y, v[2] / 100, bpm);
+    if (v[3] || this.tail > 0) this.reverb(y, v[3] / 100);
+  }
+  chorus(y, w) {
+    const b = this.cb ||= new Float32Array(4096), N = 2048; let i = this.ci | 0;
+    for (let n = 0; n < 32; n++, i = (i + 1) % N) {
+      b[2 * i] = y[2 * n]; b[2 * i + 1] = y[2 * n + 1]; this.ph = (this.ph + .7 / 44100) % 1;
+      for (let c = 0; c < 2; c++) { const t = 560 + 190 * Math.sin(2 * Math.PI * (this.ph + c * .25)), p = i - t + N, q = p | 0, f = p - q, x = b[2 * (q % N) + c], z = b[2 * ((q + 1) % N) + c]; y[2 * n + c] = y[2 * n + c] * (1 - .3 * w) + (x + (z - x) * f) * .7 * w; }
+    }
+    this.ci = i;
+  }
+  /* three 16th notes, from side to side */
+  delay(y, w, bpm) {
+    const N = 49800, b = this.db ||= new Float32Array(2 * N), len = Math.min(N - 2, 3 * 15 / bpm * 44100); let i = this.di | 0, mx = 0; this.dt ??= len; this.lo ??= [0, 0];
+    for (let n = 0; n < 32; n++, i = (i + 1) % N) {
+      this.dt += (len - this.dt) * .0004; const p = i - this.dt + N, q = p | 0, f = p - q, A = 2 * (q % N), B = 2 * ((q + 1) % N), l = b[A] + (b[B] - b[A]) * f, r = b[A + 1] + (b[B + 1] - b[A + 1]) * f;
+      this.lo[0] += .45 * (l - this.lo[0]); this.lo[1] += .45 * (r - this.lo[1]);
+      b[2 * i] = (y[2 * n] + y[2 * n + 1]) * .5 * w + this.lo[1] * (.3 + .3 * w); b[2 * i + 1] = this.lo[0] * .9; y[2 * n] += l * .8; y[2 * n + 1] += r * .8; mx = Math.max(mx, Math.abs(l), Math.abs(r), Math.abs(b[2 * i]));
+    }
+    this.di = i; this.ring = w || mx > 1e-5 ? 3000 : (this.ring | 0) - 1;
+  }
+  reverb(y, w) {
+    const c = this.rv ||= { b: COMB.map(n => new Float32Array(n)), i: COMB.map(() => 0), d: COMB.map(() => 0), a: [...ALL, ...ALL.map(n => n + 23)].map(n => new Float32Array(n)), j: [0, 0, 0, 0], pre: new Float32Array(900), k: 0 }; let mx = 0;
+    for (let n = 0; n < 32; n++) {
+      const x = c.pre[c.k]; c.pre[c.k] = (y[2 * n] + y[2 * n + 1]) * .5 * w; c.k = (c.k + 1) % 900; const o = [0, 0];
+      for (let m = 0; m < 8; m++) { const b = c.b[m], i = c.i[m], z = b[i]; c.d[m] += .7 * (z - c.d[m]); b[i] = x + c.d[m] * .86; c.i[m] = i + 1 === b.length ? 0 : i + 1; o[m & 1] += z; }
+      for (let s = 0; s < 2; s++) { let z = o[s] * .2; for (let m = 0; m < 2; m++) { const q = s * 2 + m, b = c.a[q], i = c.j[q], h = b[i]; b[i] = z + h * .5; z = h - z * .5; c.j[q] = i + 1 === b.length ? 0 : i + 1; } y[2 * n + s] += z; mx = Math.max(mx, Math.abs(z)); }
+    }
+    this.tail = w || mx > 1e-5 ? 200 : (this.tail | 0) - 1;
+  }
+}
+
 /* what a track plays: one sound, or two stacked ones with a blend between them. The second engine exists only while it is in use */
+const isSampled = (meta, id) => !!meta[id];
 class Stack {
-  constructor(make) { this.make = make; this.a = make(); this.b = null; this.mix = 50; this.ga = 1; this.gb = 0; this.tempo = 120; }
+  constructor(make) { this.make = make; this.a = make(false); this.spare = {}; this.b = null; this.mix = 50; this.ga = 1; this.gb = 0; this.tempo = 120; }
+  /* the kind of player the sound needs, a sampled one or the engine. The other kind waits, in case it is needed again */
+  put(slot, sampled) {
+    const was = this[slot]; if (was && was instanceof Sampler === sampled) return was;
+    const e = this.spare[slot] || this.make(sampled), from = was || this.a; if (was) was.off(); this.spare[slot] = was || undefined;
+    e.fx = from.fx; e.pb = from.pb; e.vib = from.vib; return this[slot] = e;
+  }
   get x() { return this.a.x; }
   get drum() { return this.a.drum; }
   get fx() { return this.a.fx; }
@@ -94,10 +210,11 @@ class Stack {
   both(f) { f(this.a); if (this.b) f(this.b); }
   get own() { return [this.a.env0, this.b ? this.b.env0 : OWNENV]; }
   setEnv(slot, env) { (slot ? this.b : this.a)?.setEnv(env); }
-  voice(id, P, env) { this.a.voice(id, P, env); }
+  voice(id, P, env) { const e = this.put('a', isSampled(this.meta, id)); e.voice(id, P, env); e.bpm(this.tempo); e.bend(e.pb); }
   second(id, held = [], env) { // null takes it away. Notes that are sounding get the new sound too
-    if (id === null) { this.b = null; return; }
-    if (!this.b) { this.b = this.make(); this.b.fx = this.a.fx; this.b.pb = this.a.pb; this.b.vib = this.a.vib; this.gb = 0; }
+    if (id === null) { this.b = null; this.spare.b = undefined; return; }
+    if (!this.b) this.gb = 0;
+    this.put('b', isSampled(this.meta, id));
     this.b.voice(id, null, env); this.b.bpm(this.tempo); this.b.bend(this.b.pb);
     for (const n of held) if (!this.b.drum) this.b.on(n, 100);
     this.quiet = 0;
@@ -115,8 +232,8 @@ class Stack {
     let a1 = a0 + (ta - a0) * 0.12, b1 = b0 + (tb - b0) * 0.12;
     if (Math.abs(a1 - ta) < 1e-4) a1 = ta;
     const add = (e, g0, g1, first) => {
-      const s = new Int32Array(e.x.memory.buffer, e.run(), 64), d = (g1 - g0) / 32;
-      for (let i = 0; i < 64; i++) { const z = s[i] / 32768 * (g0 + d * ((i >> 1) + 1)); y[i] = first ? z : y[i] + z; }
+      const s = e.block(), k = e.scale, d = (g1 - g0) / 32;
+      for (let i = 0; i < 64; i++) { const z = s[i] * k * (g0 + d * ((i >> 1) + 1)); y[i] = first ? z : y[i] + z; }
     };
     add(this.a, a0, a1, true); if (this.b) add(this.b, b0, b1, false);
     this.ga = a1; this.gb = b1;
@@ -156,11 +273,12 @@ class Stutter {
 }
 
 class Core {
-  constructor(bytes, post) {
-    this.post = post;
+  constructor(bytes, post, meta = {}) { // meta: the sampled voices, by number. r: how long they ring after the key, 0 to 127
+    this.post = post; this.meta = meta; this.banks = new Map();
     const m = new WebAssembly.Module(bytes);
     this.t = [];
-    for (let i = 0; i < 5; i++) this.t.push({ e: new Stack(() => new Engine(m)), v: 0, P: null, w: null, b: 50, en: OWNENV, wn: OWNENV, ev: [], vol: 80, mute: false, arp: { mode: 'off', rate: 2, oct: 1, hold: false }, g: 0, pk: 0, cnt: new Map(), offs: [], keys: new Map(), held: [], down: 0, ai: 0, rec: null, fx: NOFX, filter: new Filter(), stut: new Stutter(), buf: new Float32Array(64) });
+    for (let i = 0; i < 5; i++) this.t.push({ e: new Stack(s => s ? new Sampler(this.banks, meta) : new Engine(m)), v: 0, P: null, w: null, b: 50, en: OWNENV, wn: OWNENV, ev: [], vol: 80, mute: false, arp: { mode: 'off', rate: 2, oct: 1, hold: false }, g: 0, pk: 0, cnt: new Map(), offs: [], keys: new Map(), held: [], down: 0, ai: 0, rec: null, fx: NOFX, filter: new Filter(), stut: new Stutter(), buf: new Float32Array(64) });
+    for (const t of this.t) t.e.meta = meta;
     this.s = { bpm: 120, bars: 4, spb: 16, sw: 0, key: 0, minor: false, nokey: false, chord: 'off' };
     this.play = false; this.pos = 0; this.free = 0; this.rec = -1; this.sel = 0; this.snap = 1; this.click = false;
     this.lat = 0; this.sus = false; this.susKeys = []; this.undo = []; this.clk = null; this.n = 0; this.seed = 1;
@@ -431,6 +549,11 @@ class Core {
         if (!t.arp.hold && !t.down) t.held = [];
         t.at = undefined; break;
       }
+      case 'bank': // the recordings of a sampled voice have arrived. Keys already held start to sound
+        this.banks.set(m.id, new Bank(m.z, m.id >= 1000));
+        for (const t of this.t) for (const e of [t.e.a, t.e.b]) if (e && e.id === m.id && !e.drum) for (const n of t.cnt.keys()) e.on(n, 100);
+        break;
+      case 'drop': this.banks.delete(m.id); break;
       case 'bpm': this.tempo(m.v); break;
       case 'bars': this.setBars(m.v); this.send(); break;
       case 'set': Object.assign(this.s, m.v); break;
@@ -445,7 +568,7 @@ if (typeof registerProcessor === 'function') registerProcessor('skoop', class ex
   constructor(o) {
     super();
     this.r = new Float32Array(128);
-    this.c = new Core(o.processorOptions.bytes, m => this.port.postMessage(m));
+    this.c = new Core(o.processorOptions.bytes, m => this.port.postMessage(m), o.processorOptions.meta);
     this.port.onmessage = e => this.c.msg(e.data);
     this.port.postMessage({ t: 'ready' });
   }

@@ -1,0 +1,45 @@
+The recordings behind Skooper’s sampled voices. They were cut, leveled, in places looped, and made into MP3s (tools/samples.py).
+
+Salamander Grand Piano by Alexander Holm
+  CC BY 3.0  https://github.com/sfzinstruments/SalamanderGrandPiano
+  CONCERT GRAND
+
+jRhodes3d by Jeff Learman
+  CC BY 4.0  https://github.com/sfzinstruments/jlearman.jRhodes3d
+  RHODES MK I
+
+E-Pianos by Greg Sullivan
+  CC BY 3.0  https://github.com/sfzinstruments/GregSullivan.E-Pianos
+  WURLITZER
+
+Versilian Community Sample Library
+  CC0  https://github.com/sgossner/VCSL
+  OLD UPRIGHT, PIPE ORGAN, CONCERT HARP, TENOR SAX, BLUES HARP, VIBRAPHONE, GRAND MARIMBA, THUMB PIANO, GLOCKENSPIEL, JAZZ KIT, ROCK KIT, HAND DRUMS
+
+VSCO 2 Community Edition by Versilian Studios
+  CC0  https://github.com/sgossner/VSCO-2-CE
+  DOUBLE BASS, STRING SECT, PIZZICATO, TRUMPET, FRENCH HORN, SOLO FLUTE, SOLO CLARINET
+
+Growlybass by Karoryfer Samples
+  CC0  https://github.com/sfzinstruments/karoryfer.growlybass
+  JAZZ BASS
+
+Emilyguitar by Karoryfer Samples
+  CC0  https://github.com/sfzinstruments/karoryfer.emilyguitar
+  CLEAN GUITAR
+
+Shinyguitar by Karoryfer Samples
+  CC0  https://github.com/sfzinstruments/karoryfer.shinyguitar
+  ARCHTOP GTR
+
+Big Rusty Drums by Karoryfer Samples
+  CC0  https://github.com/sfzinstruments/karoryfer.big-rusty-drums
+  ROCK KIT
+
+Virtuosity Drums by Versilian Studios
+  CC0  https://github.com/sfzinstruments/virtuosity_drums
+  JAZZ KIT, ROCK KIT, HAND DRUMS
+
+CC BY 3.0: https://creativecommons.org/licenses/by/3.0/
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+CC0: https://creativecommons.org/publicdomain/zero/1.0/

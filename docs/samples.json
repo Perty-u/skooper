@@ -1,0 +1,28 @@
+{"voices": [
+{"n": "CONCERT GRAND","g": "Keys","f": "grand","h": "afdb4be2","b": 3707189,"s": 368,"r": 62},
+{"n": "OLD UPRIGHT","g": "Keys","f": "upright","h": "df5d279f","b": 2158473,"s": 214,"r": 62},
+{"n": "RHODES MK I","g": "Keys","f": "rhodes","h": "b307dbb5","b": 1696618,"s": 168,"r": 60},
+{"n": "WURLITZER","g": "Keys","f": "wurlitzer","h": "8d03246f","b": 432309,"s": 53,"r": 60},
+{"n": "PIPE ORGAN","g": "Keys","f": "organ","h": "e105cb5f","b": 901067,"s": 89,"r": 72},
+{"n": "JAZZ BASS","g": "Bass and guitar","f": "bass","h": "5c3765bc","b": 1463928,"s": 181,"r": 52,"low": 1},
+{"n": "DOUBLE BASS","g": "Bass and guitar","f": "doublebass","h": "981d5eb4","b": 548530,"s": 67,"r": 58,"low": 1},
+{"n": "CLEAN GUITAR","g": "Bass and guitar","f": "guitar","h": "9fd7e68f","b": 1474035,"s": 182,"r": 56},
+{"n": "ARCHTOP GTR","g": "Bass and guitar","f": "archtop","h": "7ec8de9e","b": 1442270,"s": 178,"r": 56},
+{"n": "STRING SECT","g": "Strings","f": "strings","h": "94602eaf","b": 715604,"s": 59,"r": 80},
+{"n": "PIZZICATO","g": "Strings","f": "pizzicato","h": "8a31a23e","b": 310068,"s": 37,"r": 72},
+{"n": "CONCERT HARP","g": "Strings","f": "harp","h": "8c1b867c","b": 636875,"s": 79,"r": 84},
+{"n": "TRUMPET","g": "Winds","f": "trumpet","h": "50113507","b": 414405,"s": 41,"r": 56},
+{"n": "FRENCH HORN","g": "Winds","f": "horn","h": "0822215f","b": 416154,"s": 41,"r": 64},
+{"n": "TENOR SAX","g": "Winds","f": "sax","h": "d3695853","b": 746560,"s": 74,"r": 56},
+{"n": "SOLO FLUTE","g": "Winds","f": "flute","h": "203a27fe","b": 418238,"s": 41,"r": 58},
+{"n": "SOLO CLARINET","g": "Winds","f": "clarinet","h": "b4ba6737","b": 464830,"s": 46,"r": 58},
+{"n": "BLUES HARP","g": "Winds","f": "harmonica","h": "5f4e0ceb","b": 536038,"s": 53,"r": 52},
+{"n": "VIBRAPHONE","g": "Mallets","f": "vibraphone","h": "1e1f0067","b": 381809,"s": 47,"r": 76},
+{"n": "GRAND MARIMBA","g": "Mallets","f": "marimba","h": "677a79fb","b": 134101,"s": 16,"r": 92},
+{"n": "THUMB PIANO","g": "Mallets","f": "kalimba","h": "990b641e","b": 151472,"s": 18,"r": 92},
+{"n": "GLOCKENSPIEL","g": "Mallets","f": "glockenspiel","h": "6ee898f4","b": 70987,"s": 9,"r": 92}
+],"kits": [
+{"n": "JAZZ KIT","g": "Drums","f": "jazzkit","h": "3236c9b2","b": 1093647,"s": 88},
+{"n": "ROCK KIT","g": "Drums","f": "rockkit","h": "48a6ab5c","b": 1160078,"s": 93},
+{"n": "HAND DRUMS","g": "Drums","f": "handdrums","h": "bbbbc6e1","b": 875853,"s": 70}
+]}

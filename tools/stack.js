@@ -46,7 +46,7 @@ const srv = http.createServer((q, r) => { const f = path.join('docs', q.url.spli
     if (sheet) { await p.click('#tracks .tr:nth-child(5) .vb'); }
     await p.click('#stk'); await p.waitForTimeout(80); say('off again, fader gone', (await t5()).w === null && !await vis('#sk')); await p.click('#undo'); await p.waitForTimeout(80); say('undo', (await t5()).w === q.w && await vis('#mix'));
     if (sheet) { await p.click('#vx'); say('Done closes it', !await vis('.voices')); say('page is as it was', await p.evaluate(() => document.querySelector('#app').scrollHeight) === shut); }
-    await p.click('#tracks .tr:nth-child(4) .num'); if (sheet) await p.click('#tracks .tr:nth-child(4) .vb'); await p.click('#stk'); say('a kit stacks with kits only', await p.locator('#cat option').count() === 1); await p.click('#voices .row >> nth=3'); await p.waitForTimeout(80); say('kits stacked', await p.evaluate(() => skooper.song.tr[3].w) === 1003);
+    await p.click('#tracks .tr:nth-child(4) .num'); if (sheet) await p.click('#tracks .tr:nth-child(4) .vb'); await p.click('#stk'); say('a kit stacks with kits only', (await p.$$eval('#cat option', o => o.map(x => x.value).join())) === 'Sampled,Drum kits' && await p.$$eval('#voices .row', r => r.every(x => +x.dataset.v >= 1000))); await p.click('#voices .row >> nth=3'); await p.waitForTimeout(80); say('kits stacked', await p.evaluate(() => skooper.song.tr[3].w) === 1003);
     await p.click(sheet ? '#vx' : '#tracks .tr:nth-child(5) .num'); await p.click('#loops .row >> nth=3'); await p.waitForTimeout(150); say('a loop brings its own voices and leaves track 5', await p.evaluate(() => skooper.song.tr.map(t => t.w === null).join()) === 'true,true,true,true,false');
     await p.close();
   }));
