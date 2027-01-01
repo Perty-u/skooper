@@ -12,7 +12,7 @@ const SAVE = 'skooper-song';
 
 let D, Z, bytes, node, ac, S, sel = 4, base = 48, mbase = 48, st = { pos: 0, play: false, rec: -1 }, loopOn = -1;
 const post = m => node && node.port.postMessage(m);
-const isDrum = i => S.tr[i].v >= 1000, vname = v => v >= 1000 ? D.kits[v - 1000] : D.sounds[v]?.[1] ?? SMP[v]?.n ?? 'Deleted sample';
+const isDrum = i => S.tr[i].v >= 1000, vname = v => (v >= 1000 ? D.kits[v - 1000] : D.sounds[v]?.[1]) ?? SMP[v]?.n ?? 'Deleted sample';
 const second = i => S.tr[i].w ?? null, tname = i => vname(S.tr[i].v) + (second(i) === null ? '' : ` + ${vname(second(i))}`); // a track can stack a second voice
 // a long label and a short one for phones
 const two = (b, l, s = l) => { b.replaceChildren(...(l === s ? [l] : [el('span', 'lg', l), el('span', 'sm', s)])); return b; };
@@ -35,17 +35,17 @@ Z.voices.forEach(v => { SMP[D.sounds.length] = v; D.sounds.push(['Sampled', v.n]
 Z.kits.forEach(v => { SMP[1000 + D.kits.length] = v; D.kits.push(v.n); });
 const SHELF = 'skooper-samples', small = matchMedia('(max-width:760px),(max-height:500px)').matches || navigator.deviceMemory <= 4; // phones keep them in mono, which takes half the memory
 const ROOM = (small ? 110 : 420) * 1e6, got = new Map(); // voice number: 'wait', 'bad' or the bytes of memory it takes. The one used last is at the end
-/* sounds recorded with the microphone: voices 500 to 999, kept in this browser's own database. They play like the sampled ones */
-const MICKEY = 'skooper-mic', MIC0 = 500;
+/* sounds recorded with the microphone: voices 500 to 999, and chopped beats, which are kits, 1500 to 1999. Kept in this browser's own database. They play like the sampled ones */
+const MICKEY = 'skooper-mic', MIC0 = 500, own = v => v >= MIC0 && v < 1000 || v >= 1500 && v < 2000;
 const shop = fn => new Promise((ok, no) => {
   const o = indexedDB.open(MICKEY, 1); o.onupgradeneeded = () => o.result.createObjectStore('s', { keyPath: 'id' }); o.onerror = () => no(o.error);
   o.onsuccess = () => { const d = o.result, t = d.transaction('s', 'readwrite'), q = fn(t.objectStore('s')); t.oncomplete = () => { d.close(); ok(q.result); }; t.onerror = t.onabort = () => { d.close(); no(t.error); }; };
 });
 let read = false; // false: the samples could not be read, so none of them counts as deleted
-const addMic = ({ id, n }) => { SMP[id] = { n, r: 70, mic: true, g: 'My samples' }; };
-const mics = () => Object.keys(SMP).filter(k => SMP[k].mic).map(Number).reverse(); // the newest first
+const addMic = ({ id, n, chop }) => { SMP[id] = { n, r: 70, mic: true, chop, g: 'My samples' }; }; // chop: how many pieces
+const mics = () => Object.keys(SMP).filter(k => SMP[k].mic).map(Number).sort((a, b) => b % 500 - a % 500 || b - a); // the newest first
 try { (await Promise.race([shop(s => s.getAll()), new Promise((_, no) => setTimeout(no, 2000))])).forEach(addMic); read = true; } catch {}
-const gone = v => read && v >= MIC0 && v < 1000 && !SMP[v], plain = () => D.sounds.findIndex(s => s[1] === 'VOX LEAD'); // a sample that was deleted, and what plays in its place
+const gone = v => read && own(v) && !SMP[v], plain = v => v >= 1000 ? 1000 : D.sounds.findIndex(s => s[1] === 'VOX LEAD'); // a sample that was deleted, and what plays in its place
 const shelf = async v => { // from what the browser kept, or else the web
   const u = `samples/${v.f}.bin?h=${v.h}`; let c; try { c = await caches.open(SHELF); const r = await c.match(u); if (r) return await r.arrayBuffer(); } catch {}
   const r = await fetch(u); if (!r.ok) throw new Error(u); const b = await r.arrayBuffer(); if (b.byteLength !== v.b) throw new Error('cut short');
@@ -69,7 +69,7 @@ const getVoice = id => { const p = coming.get(id) || fetchVoice(id).finally(() =
 const fetchVoice = async id => {
   const v = SMP[id]; got.set(id, 'wait'); marks(); const slow = v.mic ? 0 : setTimeout(() => { if (!due.has(id)) toast(`Getting ${v.n}, ${(v.b / 1e6).toFixed(1)} MB`); }, 350);
   try {
-    const { z, size } = v.mic ? await shop(s => s.get(id)).then(({ z }) => ({ z: [z], size: z.L.length * 2 })) : await unpack(await shelf(v), small); got.delete(id); got.set(id, size);
+    const { z, size } = v.mic ? await shop(s => s.get(id)).then(({ z }) => ({ z: [z].flat(), size: [z].flat().reduce((n, r) => n + r.L.length * 2, 0) })) : await unpack(await shelf(v), small); got.delete(id); got.set(id, size);
     node.port.postMessage({ t: 'bank', id, z }, z.flatMap(r => r.R ? [r.L.buffer, r.R.buffer] : [r.L.buffer]));
     if (S.tr[sel].v === id || S.tr[sel].w === id) { if (fetchVoice.hear) hear(); } fetchVoice.hear = false;
   } catch (e) { console.warn(e); got.set(id, 'bad'); toast(v.mic ? `${v.n} can’t be read in this browser any more.` : `${v.n} didn’t load. Check the connection, then pick it again.`); }
@@ -78,7 +78,7 @@ const fetchVoice = async id => {
 const inUse = id => due.has(id) || S.tr.some(t => t.v === id || t.w === id);
 const tidy = () => { let sum = 0; for (const x of got.values()) if (x > 0) sum += x; for (const [id, x] of [...got]) if (sum > ROOM && x > 0 && !inUse(id)) { got.delete(id); post({ t: 'drop', id }); sum -= x; } };
 const stock = again => { if (node) for (const t of S.tr) for (const id of [t.v, t.w]) if (SMP[id]) { const x = got.get(id); if (x > 0) { got.delete(id); got.set(id, x); } else if (!x || again && x === 'bad') getVoice(id); } };
-const marks = () => { for (const b of $('voices').querySelectorAll('.row')) if (SMP[b.dataset.v]) { const x = got.get(+b.dataset.v), s = b.querySelector('span'); s.textContent = x === 'wait' ? 'loading' : x > 0 || SMP[b.dataset.v].mic && x !== 'bad' ? '' : x === 'bad' ? 'try again' : `${(SMP[b.dataset.v].b / 1e6).toFixed(1)} MB`; } };
+const marks = () => { for (const b of $('voices').querySelectorAll('.row')) if (SMP[b.dataset.v]) { const x = got.get(+b.dataset.v), s = b.querySelector('span'); s.textContent = x === 'wait' ? 'loading' : SMP[b.dataset.v].mic && x !== 'bad' ? SMP[b.dataset.v].chop ? `${SMP[b.dataset.v].chop} pcs` : '' : x > 0 ? '' : x === 'bad' ? 'try again' : `${(SMP[b.dataset.v].b / 1e6).toFixed(1)} MB`; } };
 
 /* ---------- song ---------- */
 const track = (v, x) => ({ v, P: null, ev: [], vol: 80, mute: false, arp: { mode: 'off', rate: 2, oct: 1, hold: false }, ...x });
@@ -100,8 +100,8 @@ const cleanSong = o => { // a file can hold anything, so take only what fits
   if (!o || !Array.isArray(o.tr) || o.tr.length !== 5) throw new Error('not a loop');
   const spb = o.spb === 12 ? 12 : 16, bars = [1, 2, 4, 8].includes(o.bars) || Number.isInteger(o.bars) && o.bars > 8 && o.bars <= 400 ? o.bars : 4; // more than 16: a song from a MIDI file
   return { bpm: Math.round(num(o.bpm, 40, 220, 120)), bars, spb, sw: num(o.sw, 0, 100, 0), key: Math.round(num(o.key, 0, 11, 0)), minor: !!o.minor, nokey: !!o.nokey && !o.steps, steps: !!o.steps, chord: 'off', tr: o.tr.map(t => {
-    const known = x => gone(x) ? plain(x) : x < MIC0 && !D.sounds[x] && !SMP[x] ? 0 : x, v = known(Math.round(num(t?.v, 0, 999 + D.kits.length, 0))), a = t?.arp || {};
-    const w = Number.isFinite(t?.w) && !gone(Math.round(t.w)) ? known(Math.round(num(t.w, 0, 999 + D.kits.length))) : null;
+    const known = x => gone(x) ? plain(x) : x < MIC0 && !D.sounds[x] && !SMP[x] ? 0 : x, fit = x => own(Math.round(x)) ? x : num(x, 0, 999 + D.kits.length, 0), v = known(Math.round(fit(t?.v))), a = t?.arp || {};
+    const w = Number.isFinite(t?.w) && !gone(Math.round(t.w)) ? known(Math.round(fit(t.w))) : null;
     return {
       v, w: w !== null && w >= 1000 === v >= 1000 ? w : null, en: cleanEnv(t?.en), wn: cleanEnv(t?.wn), b: Math.round(num(t?.b, 0, 100, 50)), mute: !!t?.mute, vol: num(t?.vol, 0, 100, 80), lv: num(t?.lv, -24, 12, 0),
       P: Array.isArray(t?.P) && t.P.length >= 71 ? t.P.slice(0, 71).map(x => Math.round(num(x, -128, 127, 0))) : null,
@@ -300,20 +300,22 @@ $('vx').onclick = () => openSheet(false);
 /* ---------- recording a sound ---------- */
 const groups = () => CATS.map(c => { const g = document.createElement('optgroup'); g.label = c; g.append(...inCat(c).map(([v, n]) => new Option(n, v))); return g; });
 const micVoices = () => { R.forEach(({ vs }) => { vs.querySelectorAll('optgroup').forEach(g => g.remove()); vs.prepend(...groups()); }); shown = ''; draw(); keys(); picker(); micList(); };
-const MAXREC = 10, HINT = 'Hum a note, pluck a string or tap a glass. Up to 10 seconds. The loop stops while you record.';
+const MAXREC = 20, HINT = 'Hum a note, pluck a string, or tap out a beat. Up to 20 seconds. The loop stops while you record.';
 let take = null, tape = null, trial = null; // the sound being cut, the recording that runs, the one being listened to
 const micSay = t => { $('mks').textContent = t; };
 const micView = () => {
-  press($('mkr'), !!tape); $('mkr').textContent = tape ? 'Stop' : take ? 'Record again' : 'Record'; $('mkr').classList.toggle('go', !take || !!tape);
+  press($('mkr'), !!tape); $('mkr').textContent = tape ? 'Stop' : take ? 'Record again' : 'Record'; $('mkr').classList.toggle('go', !take || !!tape); $('mkf').hidden = !!tape;
+  [...$('mkw').children].forEach((b, k) => press(b, !!take?.chop === !!k)); $('mkw').nextElementSibling.hidden = $('mko').parentNode.hidden = !!take?.chop; MKP.l.hidden = !take?.chop; $('mkc').classList.toggle('chop', !!take?.chop);
   $('mkc').hidden = !take && !tape; $('mkt').hidden = $('mkd').hidden = !take || !!tape; $('mkm').hidden = !!take || !!tape || !mics().length; micDraw();
 };
 const micDraw = () => {
   const c = $('mkc'); if (c.hidden) return; const w = c.clientWidth, h = c.clientHeight, x = c.getContext('2d'), q = Math.min(2, devicePixelRatio || 1); c.width = w * q; c.height = h * q; x.scale(q, q);
-  const n = Math.floor(w / 3), pk = tape ? tape.pk : take.pk, one = tape ? 1 / 86 * 2 : 0;
+  const n = Math.floor(w / 3), pk = tape ? tape.pk : take.pk;
   for (let i = 0; i < n; i++) {
     const v = tape ? pk[pk.length - n + i] || 0 : pk[Math.floor(i / n * pk.length)], t = i / n * (take?.x.length || 0), y = Math.max(1, Math.min(1, v) * (h - 12) / 2);
     x.fillStyle = tape ? '#ff8f8f' : t >= take.s && t < take.e ? '#5fe0cc' : '#2b626a'; x.fillRect(i * 3, h / 2 - y, 2, 2 * y);
   }
+  if (!tape && take.chop) { x.font = '600 11px Rubik,sans-serif'; take.cuts.forEach((v, i) => { const a = v / take.x.length * w; if (i === take.now) { x.fillStyle = '#ffffff40'; x.fillRect(a, 0, ((take.cuts[i + 1] ?? take.e) - v) / take.x.length * w, h); } x.fillStyle = '#ffc52e'; x.fillRect(a, 0, 1.5, h); if (((take.cuts[i + 1] ?? take.e) - v) / take.x.length * w > 13) x.fillText(i + 1, a + 3, 11); }); }
   if (!tape) { x.fillStyle = '#fff'; for (const v of [take.s, take.e]) x.fillRect(Math.min(w - 2, v / take.x.length * w), 0, 2, h); }
 };
 const micStop = () => { const t = tape; if (!t) return null; tape = null; clearTimeout(t.end); t.stream.getTracks().forEach(x => x.stop()); t.src?.disconnect(); t.n?.port.postMessage(0); t.n?.disconnect(); return t; };
@@ -336,42 +338,64 @@ const micStart = async () => {
 };
 const micDone = () => {
   const t = micStop(); if (!t) return; const raw = new Float32Array(t.got.length * 1024); t.got.forEach((b, i) => raw.set(b, i * 1024));
+  micTake(raw, t.pk.some(v => v >= .99));
+};
+const micTake = (raw, loud) => {
   const x = MicSound.clean(raw), at = MicSound.edges(x); if (!at) { take = null; micSay('I didn’t hear anything. Check that the browser uses the right microphone, then try again.'); return micView(); }
   const n = 300, pk = Array.from({ length: n }, (_, i) => { let m = 0; for (let j = Math.floor(i * x.length / n), e = (i + 1) * x.length / n; j < e; j++) m = Math.max(m, Math.abs(x[j])); return m; }), top = Math.max(...pk);
-  take = { x, pk: pk.map(v => v / top), s: at[0], e: at[1], loud: t.pk.some(v => v >= .99) }; $('mko').checked = MicSound.steady(x, ...at); micNote(); micView(); micTrims();
-  if (!$('mki').value) { let i = 1; while (mics().some(v => SMP[v].n === `SAMPLE ${i}`)) i++; $('mki').value = `SAMPLE ${i}`; }
-  micTry();
+  take = { x, pk: pk.map(v => v / top), s: at[0], e: at[1], loud }; take.e = Math.max(take.e, Math.min(x.length, take.s + MINCUT)); $('mko').checked = MicSound.steady(x, take.s, take.e);
+  take.hits = MicSound.hits(x, take.s, take.e); take.n = Math.min(16, Math.max(2, 1 + inside(1).length)); take.chop = inside(1).length > 2; // four hits or more are a beat
+  const word = take.chop ? 'BEAT' : 'SAMPLE', names = mics().map(v => SMP[v].n); if (/^(|(SAMPLE|BEAT) \d+)$/.test($('mki').value)) { let i = 1; while (names.includes(`${word} ${i}`)) i++; $('mki').value = `${word} ${i}`; }
+  micNote(); micView(); micTrims(); micTry();
 };
+/* a sound file goes the same way as a recording, without the microphone */
+const micFile = async f => {
+  micHush(); panic(); if (st.play) post({ t: 'play' }); micSay('Opening it.');
+  try { if (f.size > 60e6) throw 0; const a = await ac.decodeAudioData(await f.arrayBuffer()); if (!$('mk').open) return; const n = Math.min(a.length, MAXREC * a.sampleRate), x = new Float32Array(n); for (let c = 0; c < a.numberOfChannels; c++) { const d = a.getChannelData(c); for (let i = 0; i < n; i++) x[i] += d[i] / a.numberOfChannels; } micTake(x, false); if (take && a.length > n) micSay($('mks').textContent + ` Only its first ${MAXREC} seconds are here.`); }
+  catch (e) { console.warn(e); take = null; micSay('This file can’t be opened. Try an MP3 or WAV, not too long.'); micView(); }
+};
+/* the cuts: the start, and the clearest hits after it, as many as the Pieces slider asks for. few: only the ones that stand out */
+const inside = few => { const h = take.hits.filter(h => h.at > take.s + 1300 && h.at < take.e - 1300); return few && h.length ? h.filter(x => x.w > h[Math.min(3, h.length - 1)].w * .45) : h; };
+const micCuts = () => { const h = inside(); take.now = -1; MKP.s.max = Math.max(2, Math.min(16, h.length + 1)); MKP.s.value = take.n; take.n = +MKP.s.value; take.cuts = [take.s, ...h.slice(0, take.n - 1).map(h => h.at).sort((a, b) => a - b)]; const n = take.cuts.length; MKP.b.textContent = n; MKP.s.setAttribute('aria-valuetext', n); MKP.l.style.setProperty('--a', '0%'); MKP.l.style.setProperty('--z', (MKP.s.max > 2 ? (take.n - 2) / (MKP.s.max - 2) * 100 : 100) + '%'); };
 /* finds the note, and sets the menu to it. What lies between two notes is tuned away */
 const micNote = () => {
+  if (take.chop) { micCuts(); return micSay(`${take.cuts.length} pieces, each on a key and a pad of its own. Tap the picture to hear one.`); }
   const p = MicSound.pitch(take.x, take.s, take.e); take.off = p === null ? 0 : p - Math.round(p); $('mkn').value = Math.max(24, Math.min(96, p === null ? 60 : Math.round(p)));
   micSay((p === null ? 'No clear note in this one, so C4 plays it as it was recorded.' : `It sounds like ${$('mkn').selectedOptions[0].text}, and it’s tuned for you.`) + (take.loud ? ' It was too loud for the microphone, so move back a little if it crackles.' : ''));
 };
 const MINCUT = 2205; // 50 ms
-const micTrims = () => { [take.s, take.e].forEach((v, k) => { const { s, b, l } = MKT[k]; s.max = take.x.length; s.value = v; b.textContent = `${(v / 44100).toFixed(2)} s`; s.setAttribute('aria-valuetext', b.textContent); l.style.setProperty('--a', k ? v / take.x.length * 100 + '%' : '0%'); l.style.setProperty('--z', k ? '100%' : v / take.x.length * 100 + '%'); }); micDraw(); };
+const micTrims = () => { [take.s, take.e].forEach((v, k) => { const { s, b, l } = MKT[k]; s.max = take.x.length; s.value = v; b.textContent = `${(v / 44100).toFixed(2)} s`; s.setAttribute('aria-valuetext', b.textContent); l.style.setProperty('--a', k ? v / take.x.length * 100 + '%' : '0%'); l.style.setProperty('--z', k ? '100%' : v / take.x.length * 100 + '%'); }); if (take.chop) micCuts(); micDraw(); };
 const micCut = (k, v) => { if (k) take.e = Math.round(Math.max(take.s + MINCUT, Math.min(take.x.length, v))); else take.s = Math.round(Math.max(0, Math.min(take.e - MINCUT, v))); micTrims(); };
 const MKT = ['Start', 'End'].map((n, k) => {
   const l = el('label', 'fx'), s = el('input'), b = el('b'); s.type = 'range'; s.min = 0; s.step = 441; s.setAttribute('aria-label', n); s.oninput = () => micCut(k, +s.value); s.onchange = () => { micNote(); micTry(); };
   l.append(s, el('span', '', n), b); $('mkt').append(l); return { l, s, b };
 });
+const MKP = { l: el('label', 'fx pcs'), s: el('input'), b: el('b') };
+MKP.s.type = 'range'; MKP.s.min = 2; MKP.s.max = 16; MKP.s.setAttribute('aria-label', 'Pieces'); MKP.l.append(MKP.s, el('span', '', 'Pieces'), MKP.b); $('mkt').append(MKP.l);
+MKP.s.oninput = () => { take.n = +MKP.s.value; micNote(); micDraw(); };
+[...$('mkw').children].forEach((b, k) => { b.onclick = () => { take.chop = !!k; micNote(); micView(); micTry(); }; });
+$('mkf').onclick = () => $('mkg').click(); $('mkg').onchange = () => { const f = $('mkg').files[0]; $('mkg').value = ''; if (f) micFile(f); };
 { let k = -1; const c = $('mkc'), at = e => { const r = c.getBoundingClientRect(); return (e.clientX - r.left) / r.width * take.x.length; };
-  c.onpointerdown = e => { if (!take || tape) return; const v = at(e); k = Math.abs(v - take.s) < Math.abs(v - take.e) ? 0 : 1; c.setPointerCapture(e.pointerId); micCut(k, v); };
+  c.onpointerdown = e => { if (!take || tape) return; const v = at(e), near = 14 / c.clientWidth * take.x.length; if (take.chop && Math.abs(v - take.s) > near && Math.abs(v - take.e) > near) { if (v > take.s && v < take.e) micPiece(take.cuts.findLastIndex(x => x <= v)); return; } k = Math.abs(v - take.s) < Math.abs(v - take.e) ? 0 : 1; c.setPointerCapture(e.pointerId); micCut(k, v); };
   c.onpointermove = e => { if (k >= 0) micCut(k, at(e)); }; c.onpointerup = c.onpointercancel = () => { if (k >= 0) { k = -1; micNote(); micTry(); } }; }
 for (let n = 24; n <= 96; n++) $('mkn').append(new Option(NOTE[n % 12] + (Math.floor(n / 12) - 1), n));
 const micMake = () => MicSound.make(take.x, take.s, take.e, +(+$('mkn').value + take.off).toFixed(2), $('mko').checked);
-const micTry = () => { // as it will sound, at its own pitch
-  micHush(); const z = micMake(), b = ac.createBuffer(1, z.L.length, 44100), o = ac.createBufferSource(), g = ac.createGain(), d = b.getChannelData(0), long = z.e ? Math.max(3, z.e / 44100 + 1) : z.L.length / 44100; for (let i = 0; i < d.length; i++) d[i] = z.L[i] / 32768;
+const micPieces = () => MicSound.chop(take.x, take.cuts, take.e, LANES.map(l => l[0]));
+const micPiece = i => { take.now = i; micTry(micPieces()[i]); micDraw(); };
+const micWhole = () => take.chop ? { ...MicSound.chop(take.x, [take.s], take.e, [36])[0] } : micMake();
+const micTry = (z = micWhole()) => { // as it will sound, at its own pitch
+  micHush(); const b = ac.createBuffer(1, z.L.length, 44100), o = ac.createBufferSource(), g = ac.createGain(), d = b.getChannelData(0), long = z.e ? Math.max(3, z.e / 44100 + 1) : z.L.length / 44100; for (let i = 0; i < d.length; i++) d[i] = z.L[i] / 32768;
   o.buffer = b; if (z.e) { o.loop = true; o.loopStart = z.a / 44100; o.loopEnd = z.e / 44100; } g.gain.value = z.g * .6; g.gain.setValueAtTime(z.g * .6, ac.currentTime + long - .1); g.gain.linearRampToValueAtTime(z.e ? 0 : z.g * .6, ac.currentTime + long);
   o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + long); trial = o; o.onended = micHush; $('mkp').textContent = 'Stop';
 };
-$('mkp').onclick = () => trial ? micHush() : micTry(); $('mko').onchange = micTry;
+$('mkp').onclick = () => trial ? micHush() : micTry(); $('mko').onchange = () => micTry();
 $('mkd').onsubmit = async e => {
-  e.preventDefault(); if (!take) return; micHush(); let next = MIC0; try { next = +localStorage.getItem(MICKEY + '-next') || MIC0; } catch {} // a number is never used twice, so a saved loop can't find the wrong sound behind it
-  const id = Math.max(next, ...mics().map(v => v + 1)), n = $('mki').value.replace(/\s+/g, ' ').trim().toUpperCase() || 'SAMPLE'; if (id > 999) return micSay('There is no room for more samples.');
-  try { await shop(s => s.put({ id, n, z: micMake() })); } catch (x) { console.warn(x); return micSay('This browser has no room left to keep it. Delete a sample first.'); }
-  try { localStorage.setItem(MICKEY + '-next', id + 1); } catch {} navigator.storage?.persist?.().catch(() => {});
-  addMic({ id, n }); post({ t: 'meta', id, r: SMP[id].r }); $('mk').close(); fetchVoice.hear = true; micVoices();
-  if (slot && !isDrum(sel)) setSecond(id); else { slot = 0; setVoice(sel, id); } shown = ''; picker(); $('voices').scrollTop = 0; toast(`${n} is on track ${sel + 1}. Play the keys.`);
+  e.preventDefault(); if (!take) return; micHush(); const chop = take.chop ? take.cuts.length : 0, first = chop ? 1500 : MIC0, mark = MICKEY + (chop ? '-nextkit' : '-next'); let next = first; try { next = +localStorage.getItem(mark) || first; } catch {} // a number is never used twice, so a saved loop can't find the wrong sound behind it
+  const id = Math.max(next, ...mics().filter(v => v >= 1000 === !!chop).map(v => v + 1)), n = $('mki').value.replace(/\s+/g, ' ').trim().toUpperCase() || 'SAMPLE'; if (id > first + 499) return micSay('There is no room for more samples.');
+  try { await shop(s => s.put({ id, n, chop, z: chop ? micPieces() : micMake() })); } catch (x) { console.warn(x); return micSay('This browser has no room left to keep it. Delete a sample first.'); }
+  try { localStorage.setItem(mark, id + 1); } catch {} navigator.storage?.persist?.().catch(() => {});
+  addMic({ id, n, chop }); post({ t: 'meta', id, r: SMP[id].r, chop }); $('mk').close(); fetchVoice.hear = true; micVoices();
+  if (slot && isDrum(sel) === !!chop) setSecond(id); else { slot = 0; setVoice(sel, id); } shown = ''; picker(); $('voices').scrollTop = 0; toast(chop ? `${n} is on track ${sel + 1}. The white keys play its ${chop} pieces.` : `${n} is on track ${sel + 1}. Play the keys.`);
 };
 const micList = () => {
   $('mkl').replaceChildren(...mics().map(v => {
@@ -389,7 +413,7 @@ const micSure = (b, v, say, ask) => { b.onclick = () => {
 const micDrop = async v => {
   try { await shop(s => s.delete(v)); } catch { return toast('It could not be deleted'); }
   const n = SMP[v].n, list = $('cat').value, at = $('voices').scrollTop; delete SMP[v]; got.delete(v); delete kept[v]; post({ t: 'drop', id: v });
-  S.tr.forEach((t, i) => { if (t.w === v) { t.w = null; post({ t: 'stack', i, v: null }); } if (t.v === v) { t.v = plain(); t.lv = 0; t.en = keptEnv(t.v); post({ t: 'voice', i, v: t.v, en: t.en }); } });
+  S.tr.forEach((t, i) => { if (t.w === v) { t.w = null; post({ t: 'stack', i, v: null }); } if (t.v === v) { t.v = plain(v); t.lv = 0; t.en = keptEnv(t.v); post({ t: 'voice', i, v: t.v, en: t.en }); } });
   if (mine.some(l => l.song.tr.some(t => t.v === v || t.w === v))) keepMine(mine.map(l => ({ ...l, song: cleanSong(l.song) })));
   slot = 0; adding = false; micVoices(); micView(); save(); toast(`${n} is deleted`);
   if ($('cat').value !== list) { $('cat').value = list; voiceList(); } $('voices').scrollTop = at; // the list stays where it was
@@ -629,8 +653,8 @@ let CAPS = [...'AWSEDFTGYHUJKOLP;\''];
 const cap = k => { const e = el('kbd', '', CAPS[k]); e.setAttribute('aria-hidden', true); return CAPS[k] ? [e] : []; };
 navigator.keyboard?.getLayoutMap?.().then(m => { CAPS = PCODE.map((c, i) => m.get(c)?.toUpperCase() || CAPS[i]); kt = ''; keys(); }).catch(() => {});
 const keys = () => {
-  const dr = isDrum(sel), id = dr + ',' + base + ',' + sel;
-  $('kt').textContent = dr ? `Drums: ${tname(sel)}` : `Keys: ${tname(sel)}`;
+  const dr = isDrum(sel), cut = SMP[S.tr[sel].v]?.chop, id = [dr, base, sel, cut].join();
+  $('kt').textContent = cut ? `Pieces: ${tname(sel)}` : dr ? `Drums: ${tname(sel)}` : `Keys: ${tname(sel)}`;
   $('odn').parentNode.style.visibility = dr ? 'hidden' : '';
   $('kb').className = dr ? 'dr' : ''; $('kb').style.setProperty('--c', COL[sel]);
   guide();
@@ -641,7 +665,7 @@ const keys = () => {
     for (let k = a; k < b; k++) {
       const bl = BLACK.includes(k % 12), x = wi(k) - wi(a), e = el('div', 'k ' + (bl ? 'bk' : 'w'));
       e.dataset.k = k; e.style.width = (bl ? 66 : 100) / n + '%'; e.style.left = (bl ? x - 0.33 : x) / n * 100 + '%';
-      if (dr) e.append(...cap(k), !bl || k === 22 ? LANES[lane(k)][1] : ''); else fill(e, k);
+      if (dr) e.append(...cap(k), bl && k !== 22 ? '' : !cut ? LANES[lane(k)][1] : lane(k) < cut ? lane(k) + 1 : '–'); else fill(e, k);
       o.append(e);
     }
     return o;
@@ -912,7 +936,7 @@ const tick = t => {
 };
 const heard = m => {
   if (m.t === 'song') {
-    m.song.tr.forEach((t, i) => { if (gone(t.v)) post({ t: 'voice', i, v: plain() }); else if (gone(t.w)) post({ t: 'stack', i, v: null }); }); // Undo can bring back a sample that was deleted
+    m.song.tr.forEach((t, i) => { if (gone(t.v)) post({ t: 'voice', i, v: plain(t.v) }); else if (gone(t.w)) post({ t: 'stack', i, v: null }); }); // Undo can bring back a sample that was deleted
     S = { ...S, ...m.song }; owns = m.own; $('undo').disabled = !m.undo; stock(); draw(); keys(); picker(); save(); }
   if (m.t === 'st') {
     const ch = m.play !== st.play || m.rec !== st.rec || (m.pos < 0) !== (st.pos < 0);
@@ -931,7 +955,7 @@ const begin = async () => {
   try {
     ac = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100, latencyHint: 'interactive' }); ac.onstatechange = sounding;
     await ac.audioWorklet.addModule('worklet.js' + VER);
-    const n = new AudioWorkletNode(ac, 'skoop', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { bytes, meta: Object.fromEntries(Object.entries(SMP).map(([k, v]) => [k, { r: v.r }])) } });
+    const n = new AudioWorkletNode(ac, 'skoop', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { bytes, meta: Object.fromEntries(Object.entries(SMP).map(([k, v]) => [k, { r: v.r, chop: v.chop }])) } });
     const g = ac.createGain(), l = ac.createDynamicsCompressor(); g.gain.value = 0.6; l.threshold.value = -6; l.knee.value = 4; l.ratio.value = 14; l.attack.value = 0.002; l.release.value = 0.12;
     n.connect(g).connect(l).connect(ac.destination); $('go').disabled = false; $('go').textContent = 'Tap anywhere for sound';
     await new Promise((ok, no) => { n.onprocessorerror = no; n.port.onmessage = ok; });
