@@ -1,6 +1,6 @@
 const { chromium } = require('playwright-core'), http = require('http'), fs = require('fs'), path = require('path');
 const T = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', wasm: 'application/wasm', png: 'image/png' };
-const srv = http.createServer((q, r) => { const f = path.join('docs', q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': T[f.split('.').pop()] || 'text/plain' }); r.end(fs.readFileSync(f)); }).listen(8099);
+const srv = http.createServer((q, r) => { const f = path.join('docs', q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': T[f.split('.').pop()] || 'text/plain' }); r.end(fs.readFileSync(f)); }).listen(8110);
 const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, e);
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
@@ -9,7 +9,7 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, e);
     p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
     // a stand-in MIDI keyboard
     await p.addInitScript(() => { const i = { name: 'FM-1', state: 'connected' }; navigator.requestMIDIAccess = async () => ({ inputs: new Map([['a', i]]) }); window.fake = (...d) => i.onmidimessage({ data: d }); });
-    await p.goto('http://localhost:8099/'); await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(500);
+    await p.goto('http://localhost:8110/'); await p.waitForFunction(() => window.skooper); await p.mouse.click(2, 2); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(500);
     const S = () => p.evaluate(() => JSON.parse(JSON.stringify(skooper.song))), st = () => p.evaluate(() => skooper.state);
     ok(name + ' MIDI name shown', (await p.textContent('#midi')).includes('FM-1'));
     await p.click('#loops .row:nth-of-type(6)'); await p.waitForFunction(() => skooper.song.bars === 16); await p.waitForTimeout(600); // its Rhodes downloads first
@@ -38,7 +38,7 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, e);
     ok(name + ' reset', s.bpm === 120 && s.bars === 4 && s.key === 4 && s.chord === 'off' && !s.steps && s.tr[4].v === 114 && !s.tr[4].ev.length && s.tr[0].v === 15 && !s.tr[3].mute && !(await st()).play && await p.textContent('#kt') === 'Keys: VOX LEAD' && (await p.textContent('#loops [aria-current=true]')).includes('Indie electro') && await p.getAttribute('#click', 'aria-pressed') === 'false', JSON.stringify([s.bpm, s.bars, s.key, s.chord, s.steps, s.tr.map(t => t.v), await p.textContent('#kt')]));
     await p.screenshot({ path: `/tmp/${name}-reset.png` });
     await p.click('#undo'); await p.waitForTimeout(300); s = await S(); ok(name + ' undo reset', s.bpm === now.bpm && s.steps && s.key === 7 && s.tr.map(t => t.v + '.' + t.ev.length).join() === now.tr.map(t => t.v + '.' + t.ev.length).join());
-    await p.click('#kmode [data-v="0"]'); await p.waitForTimeout(500); await p.reload(); await p.waitForSelector('#go:enabled'); ok(name + ' song survives reload', await p.evaluate(() => JSON.parse(localStorage['skooper-song']).tr[1].v === 1005));
+    await p.click('#kmode [data-v="0"]'); await p.waitForTimeout(500); await p.reload(); await p.waitForFunction(() => window.skooper); ok(name + ' song survives reload', await p.evaluate(() => JSON.parse(localStorage['skooper-song']).tr[1].v === 1005));
     ok(name + ' no sideways scroll', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     ok(name + ' no errors', !errs.filter(e => !/fonts|ERR_/.test(e)).length, errs.join(' / ')); await c.close();
   };

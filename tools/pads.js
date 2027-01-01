@@ -11,7 +11,7 @@ let bad = 0; const ok = (n, x, e = '') => { if (!x) bad = 1; console.log(x ? 'ok
       window.kb = { name: 'Felucca', state: 'connected' }; navigator.requestMIDIAccess = async () => ({ inputs: new Map([['a', kb]]) });
       window.sent = []; const f = MessagePort.prototype.postMessage; MessagePort.prototype.postMessage = function (m, ...r) { sent.push(m); return f.call(this, m, ...r); };
     });
-    await p.goto('http://localhost:8107/'); await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(400);
+    await p.goto('http://localhost:8107/'); await p.waitForFunction(() => window.skooper); await p.mouse.click(2, 2); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(400);
     const wait = ms => p.waitForTimeout(ms), S = () => p.evaluate(() => JSON.parse(JSON.stringify(skooper.song))), st = () => p.evaluate(() => ({ play: skooper.state.play, rec: skooper.state.rec })), toast = () => p.textContent('#toast');
     const pad = async (n, v = 100) => { await p.evaluate(([n, v]) => { kb.onmidimessage({ data: [0x99, n, v] }); kb.onmidimessage({ data: [0xd9, 40] }); kb.onmidimessage({ data: [0x89, n, 64] }); }, [n, v]); await wait(120); };
     const top = i => 60 + i, bottom = i => 52 + i, sel = () => p.evaluate(() => [...document.querySelectorAll('.tr')].findIndex(x => x.classList.contains('sel'))), loop = () => p.evaluate(() => +document.querySelector('#loops .row[aria-current=true]')?.dataset.i);

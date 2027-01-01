@@ -7,7 +7,7 @@ const srv = http.createServer((q, r) => { const f = path.join('docs', q.url.spli
   const one = async (name, o) => {
     const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', name, n, x ? '' : JSON.stringify(e));
     const c = await b.newContext({ ...o, acceptDownloads: true }), p = await c.newPage(); p.on('pageerror', e => ok('error', false, e.message));
-    const start = async () => { await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(300); };
+    const start = async () => { await p.waitForFunction(() => window.skooper); await p.mouse.click(2, 2); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(300); };
     await p.goto('http://localhost:8090/'); await start();
     const S = () => p.evaluate(() => JSON.parse(JSON.stringify(skooper.song))), st = () => p.evaluate(() => ({ play: skooper.state.play, rec: skooper.state.rec, pos: skooper.state.pos }));
     const slide = async (n, f) => { const r = await p.locator(`#fx .fx:nth-child(${n})`).boundingBox(); await p.mouse.click(r.x + r.width * f, r.y + r.height / 2); await p.waitForTimeout(120); };

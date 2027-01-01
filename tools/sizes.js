@@ -5,7 +5,7 @@ const srv = http.createServer((q, r) => { const f = path.join('docs', q.url.spli
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   await Promise.all([[360, 640], [393, 720], [412, 780], [430, 850]].map(async ([w, h]) => {
     const p = await (await b.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })).newPage();
-    await p.addInitScript(() => { navigator.requestMIDIAccess = async () => ({ inputs: new Map([['a', { name: 'FM-1', state: 'connected' }]]) }); }); await p.goto('http://localhost:8098/'); await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' });
+    await p.addInitScript(() => { navigator.requestMIDIAccess = async () => ({ inputs: new Map([['a', { name: 'FM-1', state: 'connected' }]]) }); }); await p.goto('http://localhost:8098/'); await p.waitForFunction(() => window.skooper); await p.mouse.click(2, 2); await p.waitForSelector('#start', { state: 'detached' });
     await p.click('#loops .row:nth-of-type(6)'); await p.click('#amode [data-v=steps]'); await p.waitForTimeout(3000);
     const look = () => p.evaluate(() => {
       const vis = e => e.offsetParent && !e.closest('.scroll'), R = e => e.getBoundingClientRect(), all = [...document.querySelectorAll('.bar button,.bar select,#tracks button,#tracks select,.fx,#fxr,.lhd button,.arp button,#con,#types button,.kh button,.kh select,#kb .k')].filter(vis);

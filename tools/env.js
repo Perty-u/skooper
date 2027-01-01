@@ -33,7 +33,7 @@ const srv = http.createServer((q, r) => { const f = path.join('docs', q.url.spli
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   await Promise.all([['phone', 393, 720, 1], ['small', 360, 640, 1], ['tablet', 820, 1100, 1], ['narrow', 1050, 700, 0], ['desk', 1440, 800, 0]].map(async ([name, width, height, touch]) => {
     const p = await (await b.newContext({ viewport: { width, height }, hasTouch: !!touch, isMobile: !!touch, deviceScaleFactor: 2 })).newPage(), say = (n, x, e) => ok(`${name}: ${n}`, x, e); p.setDefaultTimeout(8000); p.on('pageerror', e => say('error', false, e.message));
-    const start = async () => { await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(250); };
+    const start = async () => { await p.waitForFunction(() => window.skooper); await p.mouse.click(2, 2); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(250); };
     const sheet = width <= 1100, t5 = () => p.evaluate(() => JSON.parse(JSON.stringify(skooper.song.tr[4]))), vals = () => p.$$eval('#env b', x => x.map(y => y.textContent).join()), open = async () => { if (sheet) await p.click('#tracks .tr:nth-child(5) .vb'); }, wait = n => p.waitForTimeout(n);
     const pick = async (c, n) => { await p.selectOption('#cat', c); await p.locator('#voices .row', { hasText: new RegExp(`^${n}$`) }).click(); await wait(120); };
     const drag = async (k, f) => { const r = await p.locator('#env .fx').nth(k).boundingBox(), y = r.y + r.height / 2; await p.mouse.move(r.x + r.width * .3, y); await p.mouse.down(); await p.mouse.move(r.x + r.width * f, y, { steps: 3 }); await p.mouse.up(); await wait(120); };

@@ -564,6 +564,7 @@ class Core {
         this.banks.set(m.id, new Bank(m.z, m.id >= 1000));
         for (const t of this.t) for (const e of [t.e.a, t.e.b]) if (e && e.id === m.id && !e.drum) for (const n of t.cnt.keys()) e.on(n, 100);
         break;
+      case 'meta': this.meta[m.id] = { r: m.r }; break; // a new voice, made with the microphone
       case 'drop': this.banks.delete(m.id); break;
       case 'bpm': this.tempo(m.v); break;
       case 'bars': this.setBars(m.v); this.send(); break;
@@ -584,4 +585,9 @@ if (typeof registerProcessor === 'function') registerProcessor('skoop', class ex
     this.port.postMessage({ t: 'ready' });
   }
   process(_, out) { const a = out[0]; this.c.render(a[0], a[1] || this.r); return true; }
+});
+/* what the microphone hears, sent to the page in pieces of 1024 samples */
+if (typeof registerProcessor === 'function') registerProcessor('skoop-mic', class extends AudioWorkletProcessor {
+  constructor() { super(); this.b = new Float32Array(1024); this.n = 0; this.on = true; this.port.onmessage = () => { this.on = false; }; }
+  process([a]) { if (a[0]) { this.b.set(a[0], this.n); this.n += a[0].length; if (this.n >= 1024) { this.port.postMessage(this.b); this.n = 0; } } return this.on; }
 });

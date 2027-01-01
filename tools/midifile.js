@@ -17,7 +17,7 @@ const ok = (n, x, e = '') => console.log(x ? 'ok  ' : 'FAIL', n, x ? '' : JSON.s
   fs.writeFileSync('/tmp/My_Test-Song.mid', F.song()); fs.writeFileSync('/tmp/waltz.mid', F.waltz()); fs.writeFileSync('/tmp/bad.mid', 'MThd nonsense');
   const one = async (name, o) => {
     const c = await b.newContext(o), p = await c.newPage(), k = (n, x, e) => ok(name + ' ' + n, x, e); p.on('pageerror', e => k('error', false, e.message));
-    const start = async () => { await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(300); };
+    const start = async () => { await p.waitForFunction(() => window.skooper); await p.mouse.click(2, 2); await p.waitForSelector('#start', { state: 'detached' }); await p.waitForTimeout(300); };
     await p.goto('http://localhost:8099/'); await start();
     const S = () => p.evaluate(() => JSON.parse(JSON.stringify(skooper.song))), key = async () => { const s = await S(); return [s.key, +s.minor, +!!s.nokey].join(); }, row = async n => { await p.evaluate(n => [...document.querySelectorAll('#loops > .row')].find(e => e.firstChild.textContent === n).click(), n); await p.waitForTimeout(200); }, on = () => p.isChecked('#kmatch');
     k('key starts on the loop’s', await key() === '4,0,0' && await on(), await key()); await row('Techno'); k('key follows the loop', await key() === '5,1,0' && await p.inputValue('#key') === '5' && await p.inputValue('#scale') === '1', await key());
