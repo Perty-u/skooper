@@ -6,6 +6,11 @@ const SYN = 303056, DRUM = 309488, BPM = 302928, SEL = 303033, NP = 71, KIT = 63
  * Glide, drive, chorus, delay and reverb are the engine's own; filter (-100 to 100), resonance and stutter are done here. */
 const FX = { glide: 0, filter: 1, reso: 2, drive: 3, chorus: 4, delay: 5, reverb: 6, stutter: 7 }, NOFX = [0, 0, 0, 0, 0, 0, 0, 0];
 const SENDS = [['drive', 33], ['chorus', 34], ['delay', 35], ['reverb', 36]], GLIDE = 38, TIMED = 41, DRUM_DELAY = BPM + 64, DRUM_REVERB = BPM + 52;
+/* Attack and release, 0 to 127 as in the engine: 1 ms to 10 s. Most sounds keep them with their other values. The 15 FM sounds
+ * have a rate for each of six operators instead (0 to 99, in the patch), so there the operators you hear are sped up or slowed down together */
+const ATK = 1, REL = 4, ENGINE = 144, CHIP = 3, STEP = 4, FM = 9, FMPATCH = 780736, FMOK = 780207, ms = p => 10000 ** (p / 127), OWNENV = [null, null];
+const HEARD = [40, 40, 36, 36, 42, 42, 40, 40, 40, 36, 36, 40, 40, 40, 40, 32, 32, 32, 38, 52, 54, 46, 54, 62, 62, 52, 52, 41, 58, 57, 62, 63]; // by algorithm, a bit for each operator
+const fmTime = (rate, up) => { const q = rate * 41 >> 6; return (up ? 1.43 : 6.64) * 2 ** 24 / ((4 + (q & 3)) * 2 ** (7 + (q >> 2))) * 32 / 44.1; };
 const VOICES = 8, V0 = 148, VSIZE = 84, V_ACTIVE = 3, V_PITCH = 24, V_AGE = 80; // the engine's voices, within a track
 const MAJOR = [0, 2, 4, 5, 7, 9, 11], MINOR = [0, 2, 3, 5, 7, 8, 10];
 const CHORDS = { M: [0, 4, 7], m: [0, 3, 7], M6: [0, 4, 7, 9], M7: [0, 4, 7, 11], M9: [0, 4, 7, 11, 14], m6: [0, 3, 7, 9], m7: [0, 3, 7, 10], m9: [0, 3, 7, 10, 14], s2: [0, 2, 7], s4: [0, 5, 7] };
@@ -19,9 +24,9 @@ class Engine {
     this.x.init();
     this.dv = new DataView(this.x.memory.buffer);
     this.dv.setUint8(SEL, 0);
-    this.drum = false; this.quiet = 9999; this.settle = 0; this.fx = NOFX; this.pb = this.vib = this.lfo = 0; this.own();
+    this.drum = false; this.quiet = 9999; this.settle = 0; this.fx = NOFX; this.pb = this.vib = this.lfo = 0; this.env0 = OWNENV; this.own();
   }
-  voice(id, P) {
+  voice(id, P, env = OWNENV) {
     this.off();
     this.drum = id >= 1000;
     if (this.drum) this.dv.setInt16(DRUM + KIT * 2, id - 1000, true);
@@ -29,12 +34,30 @@ class Engine {
     if (P) for (let i = 0; i < NP; i++) this.dv.setInt16((this.drum ? DRUM : SYN) + i * 2, P[i], true);
     if (!this.drum) this.own();
     this.setFx(this.fx);
-    this.quiet = 0; this.settle = 80; this.x.frame(); this.x.audio(32); // once right now, or a note that starts with the loop is silent
+    this.quiet = 0; this.settle = 80; this.x.frame(); this.ownEnv(); this.setEnv(env); this.x.audio(32); // once right now, or a note that starts with the loop is silent
   }
   /* the engine finishes some voice changes (FM patches) in its screen loop: run that a few times after a change */
   run() { if (this.settle && this.settle-- % 20 === 1) this.x.frame(); if (this.vib) this.wave(); return this.x.audio(32); }
   bpm(b) { this.dv.setInt16(BPM, b, true); }
   own() { this.base = [33, 34, 35, 36, GLIDE, TIMED].map(k => this.dv.getInt16(SYN + k * 2, true)); } // what the sound has by itself
+  /* the attack and release the sound came with */
+  ownEnv() {
+    this.fm = null;
+    if (this.drum) { this.env0 = OWNENV; return; }
+    const en = this.dv.getUint8(SYN + ENGINE), e0 = this.dv.getInt16(SYN + 63 * 2, true);
+    if (en !== FM) { this.env0 = [ATK, REL].map(k => this.dv.getInt16(SYN + k * 2, true)); if (en === CHIP && e0 === STEP) this.env0[0] = null; return; } // that chip makes its own attack
+    const at = k => this.dv.getUint8(FMPATCH + k), alg = e0 >= 1 && e0 <= 32 ? e0 - 1 : at(134) & 31;
+    this.fm = [0, 1, 2, 3, 4, 5].filter(k => HEARD[alg] >> k & 1).map(k => ({ o: FMPATCH + k * 21, r: [at(k * 21), at(k * 21 + 3)], l: at(k * 21 + 16) }));
+    const top = this.fm.reduce((a, b) => b.l > a.l ? b : a);
+    this.env0 = top.r.map((r, k) => Math.round(Math.min(127, Math.max(0, 127 * Math.log10(fmTime(r, !k)) / 4))));
+  }
+  setEnv(env) { // null: as the sound came
+    if (this.drum) return;
+    if (!this.fm) { [ATK, REL].forEach((k, i) => this.dv.setInt16(SYN + k * 2, env[i] ?? this.env0[i], true)); return; }
+    const by = env.map((v, i) => v === null ? 0 : 6.244 * Math.log2(ms(v) / ms(this.env0[i]))); // the rate that doubles the time
+    for (const { o, r } of this.fm) r.forEach((x, i) => this.dv.setUint8(o + i * 3, Math.min(99, Math.max(0, Math.round(x - by[i])))));
+    this.dv.setUint8(FMOK, 0); // makes the engine read the patch again
+  }
   setFx(fx) {
     this.fx = fx;
     const set = (o, v) => this.dv.setInt16(o, v, true), add = (from, v) => Math.round(from + (127 - from) * v / 100);
@@ -69,11 +92,13 @@ class Stack {
   get quiet() { return this.a.quiet; }
   set quiet(v) { this.a.quiet = v; }
   both(f) { f(this.a); if (this.b) f(this.b); }
-  voice(id, P) { this.a.voice(id, P); }
-  second(id, held = []) { // null takes it away. Notes that are sounding get the new sound too
+  get own() { return [this.a.env0, this.b ? this.b.env0 : OWNENV]; }
+  setEnv(slot, env) { (slot ? this.b : this.a)?.setEnv(env); }
+  voice(id, P, env) { this.a.voice(id, P, env); }
+  second(id, held = [], env) { // null takes it away. Notes that are sounding get the new sound too
     if (id === null) { this.b = null; return; }
     if (!this.b) { this.b = this.make(); this.b.fx = this.a.fx; this.b.pb = this.a.pb; this.b.vib = this.a.vib; this.gb = 0; }
-    this.b.voice(id, null); this.b.bpm(this.tempo); this.b.bend(this.b.pb);
+    this.b.voice(id, null, env); this.b.bpm(this.tempo); this.b.bend(this.b.pb);
     for (const n of held) if (!this.b.drum) this.b.on(n, 100);
     this.quiet = 0;
   }
@@ -135,7 +160,7 @@ class Core {
     this.post = post;
     const m = new WebAssembly.Module(bytes);
     this.t = [];
-    for (let i = 0; i < 5; i++) this.t.push({ e: new Stack(() => new Engine(m)), v: 0, P: null, w: null, b: 50, ev: [], vol: 80, mute: false, arp: { mode: 'off', rate: 2, oct: 1, hold: false }, g: 0, pk: 0, cnt: new Map(), offs: [], keys: new Map(), held: [], down: 0, ai: 0, rec: null, fx: NOFX, filter: new Filter(), stut: new Stutter(), buf: new Float32Array(64) });
+    for (let i = 0; i < 5; i++) this.t.push({ e: new Stack(() => new Engine(m)), v: 0, P: null, w: null, b: 50, en: OWNENV, wn: OWNENV, ev: [], vol: 80, mute: false, arp: { mode: 'off', rate: 2, oct: 1, hold: false }, g: 0, pk: 0, cnt: new Map(), offs: [], keys: new Map(), held: [], down: 0, ai: 0, rec: null, fx: NOFX, filter: new Filter(), stut: new Stutter(), buf: new Float32Array(64) });
     this.s = { bpm: 120, bars: 4, spb: 16, sw: 0, key: 0, minor: false, nokey: false, chord: 'off' };
     this.play = false; this.pos = 0; this.free = 0; this.rec = -1; this.sel = 0; this.snap = 1; this.click = false;
     this.lat = 0; this.sus = false; this.susKeys = []; this.undo = []; this.clk = null; this.n = 0; this.seed = 1;
@@ -144,9 +169,9 @@ class Core {
 
   /* ---- song state ---- */
   song() {
-    return { ...this.s, tr: this.t.map(t => ({ v: t.v, P: t.P, w: t.w, b: t.b, ev: t.ev.map(e => [e.p, e.n, e.v, e.d]), vol: t.vol, mute: t.mute, arp: { ...t.arp }, fx: t.fx })) };
+    return { ...this.s, tr: this.t.map(t => ({ v: t.v, P: t.P, w: t.w, b: t.b, en: t.en, wn: t.wn, ev: t.ev.map(e => [e.p, e.n, e.v, e.d]), vol: t.vol, mute: t.mute, arp: { ...t.arp }, fx: t.fx })) };
   }
-  send() { this.post({ t: 'song', song: this.song(), undo: this.undo.length }); }
+  send() { this.post({ t: 'song', song: this.song(), undo: this.undo.length, own: this.t.map(t => t.e.own) }); }
   mark() { this.undo.push(this.song()); if (this.undo.length > 20) this.undo.shift(); }
   apply(o) {
     const spb = this.s.spb;
@@ -155,9 +180,9 @@ class Core {
     o.tr.forEach((q, i) => {
       if (!q) return;
       const t = this.t[i];
-      this.quiet(t); t.fx = NOFX.map((d, k) => q.fx?.[k] ?? d); t.e.fx = t.fx;
-      if (q.v !== t.v || q.P || t.P) { t.v = q.v; t.P = q.P || null; t.e.voice(t.v, t.P); } else t.e.setFx(t.fx);
-      t.b = t.e.mix = q.b ?? 50; this.second(t, q.w ?? null);
+      this.quiet(t); t.fx = NOFX.map((d, k) => q.fx?.[k] ?? d); t.e.fx = t.fx; t.en = q.en || OWNENV;
+      if (q.v !== t.v || q.P || t.P) { t.v = q.v; t.P = q.P || null; t.e.voice(t.v, t.P, t.en); } else { t.e.setFx(t.fx); t.e.setEnv(0, t.en); }
+      t.b = t.e.mix = q.b ?? 50; this.second(t, q.w ?? null, q.wn);
       t.ev = q.ev.map(e => ({ p: e[0], n: e[1], v: e[2], d: e[3] }));
       this.sort(t);
       if (q.vol !== undefined) t.vol = q.vol;
@@ -167,7 +192,11 @@ class Core {
     this.tempo(this.s.bpm);
   }
   /* the track's second sound, or null. A drum kit only goes with a drum kit */
-  second(t, w) { if (w !== null && w >= 1000 !== t.v >= 1000) w = null; if (w !== t.w) { t.w = w; t.e.second(w, [...t.cnt.keys()]); } }
+  second(t, w, env) {
+    if (w !== null && w >= 1000 !== t.v >= 1000) w = null;
+    t.wn = w === null ? OWNENV : env || OWNENV;
+    if (w !== t.w) { t.w = w; t.e.second(w, [...t.cnt.keys()], t.wn); } else t.e.setEnv(1, t.wn);
+  }
   tempo(b) { this.s.bpm = Math.min(220, Math.max(40, Math.round(b))); this.t.forEach(t => t.e.bpm(this.s.bpm)); }
   sort(t) { t.ev.sort((a, b) => a.p - b.p); }
   setBars(b) {
@@ -383,8 +412,9 @@ class Core {
       case 'clearall': this.mark(); for (const x of this.t) { for (const o of x.offs) this.end(x, o.n); x.offs = []; x.ev = []; } this.send(); break;
       case 'undo': if (this.undo.length) { this.rec = -1; this.apply(this.undo.pop()); this.send(); } break;
       case 'load': if (m.mark) this.mark(); this.rec = -1; if (m.stop && this.play) this.stop(); this.apply(m.song); if (m.play && !this.play) this.go(false); this.send(); break;
-      case 'voice': this.quiet(t); t.v = m.v; t.P = null; t.e.voice(m.v, null); this.second(t, t.w); this.send(); break;
-      case 'stack': if (m.v === null && t.w !== null) this.mark(); this.second(t, m.v); this.send(); break;
+      case 'voice': this.quiet(t); t.v = m.v; t.P = null; t.en = m.en || OWNENV; t.e.voice(m.v, null, t.en); this.second(t, t.w, t.wn); this.send(); break;
+      case 'stack': if (m.v === null && t.w !== null) this.mark(); this.second(t, m.v, m.en); this.send(); break;
+      case 'env': { const k = m.slot ? 'wn' : 'en'; t[k] = m.v; t.e.setEnv(m.slot, m.v); break; } // attack and release of one of the track's voices
       case 'mix': t.b = t.e.mix = m.v; break;
       case 'hear': // a short note to compare sounds by, unless the track is already sounding or the loop plays it. It never records
         if (t.cnt.size || this.play && t.ev.length) break;
